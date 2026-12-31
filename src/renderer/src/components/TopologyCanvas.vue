@@ -221,6 +221,8 @@ function onMessage(event: MessageEvent): void {
         typeof data.top === 'number'
       ) {
         void workspace.moveNode(data.id, data.left, data.top)
+        // 位置已在本地同步，立刻按新坐标重算无线覆盖与 RSSI 徽标
+        postWireless()
       }
       break
     case 'network-moved':

@@ -31,7 +31,8 @@
 
 ## 2. UNL-topology 工作台（随包内置的内核文件）
 
-- 来源：用户提供的 `UNL-topology.zip`，其 `dist/` 目录被复制到
+- 作者：hbugs001（Emulatedlab 论坛 / eml 论坛、EVE-NG Pro 中国区代理）
+- 来源：hbugs001 开发、用户提供的 `UNL-topology.zip`，其 `dist/` 目录被复制到
   `src/renderer/public/topology-kernel/`：
   - 原始文件：`app.js`、`objects.js`、`link-options.js`、`icons.js`、`layout.js`、
     `anchors.js`、`layers.js`、`links.js`、`style.css`、`icons/`（372 个图标）、
@@ -59,8 +60,9 @@
 
 ## 3.1 社区与技术支持致谢
 
-- eml 论坛：https://www.emulatedlab.com/forum.php —— EVE-NG 实验技术交流与资料来源。
-- hbugs001（EVE-NG Pro 中国区代理）：测试环境与 EVE-NG Pro 7.4 接口验证方面的帮助。
+- hbugs001：Emulatedlab 论坛（eml 论坛，https://www.emulatedlab.com/forum.php）、
+  EVE-NG Pro 中国区代理，也是第 2 节 UNL-topology 工作台的作者；
+  在测试环境与 EVE-NG Pro 7.4 接口验证中给予了帮助。
 - Caigou / NarakuEric：EVE-NG Lab Exam 作者，与本项目同一维护者；相关实现见第 1 节。
 
 ## 4. npm 运行与构建依赖

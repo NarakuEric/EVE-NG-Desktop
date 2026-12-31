@@ -149,7 +149,7 @@ try {
   assert(aboutText.includes(`v${manifest.version}`), `关于面板未显示版本号 v${manifest.version}`)
   assert(aboutText.includes('NarakuEric/EVE-NG-Desktop'), '关于面板未显示官方仓库')
   assert(aboutText.includes('CC BY-NC-SA 4.0'), '关于面板未显示许可协议')
-  for (const credit of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'eml 论坛', 'hbugs001']) {
+  for (const credit of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'Emulatedlab 论坛', 'UNL-topology', 'hbugs001']) {
     assert(aboutText.includes(credit), `关于面板未显示致谢项：${credit}`)
   }
   await page.screenshot({ path: join(outDir, '71-about-dialog.png') })

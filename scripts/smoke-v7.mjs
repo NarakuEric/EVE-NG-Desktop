@@ -112,7 +112,7 @@ try {
   await page.getByRole('button', { name: '关于' }).click()
   await page.waitForSelector('.about-dialog')
   const aboutText = (await page.locator('.about-dialog').innerText()).replace(/\s+/g, ' ')
-  for (const name of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'eml 论坛', 'hbugs001']) {
+  for (const name of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'Emulatedlab 论坛', 'UNL-topology', 'hbugs001']) {
     assert(aboutText.includes(name), `关于面板缺少致谢项：${name}`)
   }
   log('关于面板致谢：', aboutText.slice(aboutText.indexOf('致谢与借鉴'), aboutText.indexOf('致谢与借鉴') + 260))

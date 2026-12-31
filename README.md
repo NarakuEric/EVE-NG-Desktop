@@ -2,12 +2,12 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.1** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.4.2** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
 - 技术栈：Electron 35 + electron-vite + Vue 3 + TypeScript + Element Plus + Pinia + SCSS
-- 拓扑渲染：内置 UNL-topology 渲染内核（jsPlumb），把 API 数据合成为 UNL XML 后交给内核绘制
+- 拓扑渲染：内置 hbugs001 开发的 UNL-topology 渲染内核（jsPlumb），把 API 数据合成为 UNL XML 后交给内核绘制
 - 许可：CC BY-NC-SA 4.0（禁止商用，需署名并以相同方式共享），详见 `LICENSE`、`NOTICE` 与 `THIRD-PARTY-NOTICES.md`
 
 ## 界面预览
@@ -16,10 +16,10 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.1）
+## 功能（v1.4.2）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
-  - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、eml 论坛、hbugs001）。
+  - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
   - 更新中心：同时读取 GitHub Releases 的 `latest.json` 资产与官方仓库 `main` 分支的 `updates/latest.json`，取更高版本；校验 Ed25519 清单签名并展示签名状态、更新说明与构建号；发现更高版本时显示「下载并安装更新」。
   - 自动升级：从官方 Release 下载 `EVE-NG Desktop Setup <version>.exe`，校验 SHA512 后启动 NSIS 静默安装（`/S`）完成覆盖升级，应用退出后由安装器升级；升级保留 `%APPDATA%\eve-ng-desktop` 下的连接配置、外观设置与本地逻辑拓扑缓存。
   - 离线 / 受限网络：应用内无法下载时，可点「官方 Release 页面」用浏览器下载安装包，再点「选择本地安装包」按同一官方 SHA512 校验后升级；清单未通过签名验证时只允许手动下载，不自动安装。
@@ -123,6 +123,7 @@ EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-
 EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-v8.mjs
 ```
 
+- `node scripts/smoke-traffic-drag.mjs`：v1.4.2 离线回归（不连接 EVE，验证拖动节点时线缆流光与无线覆盖层跟随连接器坐标、光点动画连续）。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v9-filters.mjs`：v1.4.1 过滤规则真机回归（验证 `/traffic-ws?lab_id=...&tenant_id=...` 命中与线缆按规则颜色着色）
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v8.mjs`：v1.4.0 综合真机回归（文案、每节点独立报文捕获窗口与胶囊、管理对话框、顶号后续期）
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-graph-consoles.mjs`：真实 RDP（Guacamole + 主进程自签证书代理）与 VNC（noVNC + RFB 透传）节点桌面连接，以及线缆流量方向 SVG 覆盖层渲染。
@@ -210,4 +211,4 @@ EVE-NG Desktop/
 
 CC BY-NC-SA 4.0，禁止商用。本项目非 EVE-NG 官方项目，与 EVE-NG 官方无隶属关系。
 
-**致谢与借鉴**：本项目与 `EVE-NG Lab Exam` 均由本人（Caigou / NarakuEric）开发，会话续期、控制台代理与更新中心沿用了该项目的部分实现；无线仿真、抓包与线缆交互参考了 wamoyu 的 `EVE-NG Pro助手`；感谢 eml 论坛（https://www.emulatedlab.com/forum.php）与 EVE-NG Pro 中国区代理 hbugs001 在测试环境和 API 验证中的帮助。详见 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。
+**致谢与借鉴**：本项目与 `EVE-NG Lab Exam` 均由本人（Caigou / NarakuEric）开发，会话续期、控制台代理与更新中心沿用了该项目的部分实现；无线仿真、报文捕获与线缆交互参考了 wamoyu 的 `EVE-NG Pro助手`；Emulatedlab 论坛（eml 论坛，https://www.emulatedlab.com/forum.php）、EVE-NG Pro 中国区代理与随包内置的 `UNL-topology` 渲染内核均出自 hbugs001，感谢其在测试环境和 API 验证中的帮助。详见 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。

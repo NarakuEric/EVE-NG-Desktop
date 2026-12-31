@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.4.1', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.2', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -139,12 +139,13 @@ function goUpdate(): void {
         </p>
         <p class="about-note">
           无线仿真、报文捕获与线缆交互参考了 wamoyu 的
-          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>；
-          <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">eml 论坛</el-button>
-          与 EVE-NG Pro 中国区代理 hbugs001 在测试环境和 API 验证中给予了帮助。
+          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>。
         </p>
         <p class="about-note">
-          拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb；其他第三方组件许可见安装目录下的
+          拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb。
+          <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">Emulatedlab 论坛</el-button>
+          （eml 论坛）、EVE-NG Pro 中国区代理与 UNL-topology 的作者均为 hbugs001，感谢其在测试环境和 API 验证中的帮助；
+          其他第三方组件许可见安装目录下的
           <span class="mono">THIRD-PARTY-NOTICES.md</span>、<span class="mono">NOTICE</span> 与
           <span class="mono">LICENSE</span>。
         </p>

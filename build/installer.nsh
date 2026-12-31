@@ -37,7 +37,7 @@ Var eveAuthorLine        ; 维护者与官方仓库，安装器每页都显示
   StrCpy $eveInstalledVersion ""
   StrCpy $eveInstalledHive ""
   StrCpy $eveVersionRelation "0"
-  StrCpy $eveAuthorLine "维护者 NarakuEric（Caigou） · CC BY-NC-SA 4.0（禁止商用）\r\n官方仓库 https://github.com/NarakuEric/EVE-NG-Desktop\r\n致谢 EVE-NG Pro助手 wamoyu、eml 论坛、hbugs001"
+  StrCpy $eveAuthorLine "维护者 NarakuEric（Caigou） · CC BY-NC-SA 4.0（禁止商用）\r\n官方仓库 https://github.com/NarakuEric/EVE-NG-Desktop\r\n致谢 EVE-NG Pro助手 wamoyu、Emulatedlab 论坛及 UNL-topology 作者 hbugs001"
 
   ; 所有用户安装写 HKLM，仅当前用户安装写 HKCU，两处都查
   ReadRegStr $0 HKLM "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"

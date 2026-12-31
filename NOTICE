@@ -21,17 +21,16 @@ HTTP API 实现：浏览实验库、查看拓扑并把拖动后的节点/网络�
   具体说明见 THIRD-PARTY-NOTICES.md。
 - EVE-NG Pro助手（wamoyu，https://git.wamoyu.com/admin/eve-ng-assistant）
   无线仿真、应用内抓包与线缆交互等设计参考；未复制其扩展代码或资源。
-- eml 论坛（https://www.emulatedlab.com/forum.php）
-  网络实验技术交流与资料来源。
-- hbugs001（EVE-NG Pro 中国区代理）
-  测试环境与 EVE-NG Pro 7.4 接口验证方面的帮助。
+- hbugs001：Emulatedlab 论坛（eml 论坛，https://www.emulatedlab.com/forum.php）、
+  EVE-NG Pro 中国区代理，以及随包内置的 UNL-topology 工作台的作者；
+  在测试环境与 EVE-NG Pro 7.4 接口验证中给予了帮助。
 - UNL-topology 工作台随包内置的内核、图标与 jsPlumb 构建见下方与
   THIRD-PARTY-NOTICES.md。
 
 官方仓库：https://github.com/NarakuEric/EVE-NG-Desktop
 
 随包内置的第三方资源：
-- UNL-topology 工作台（用户提供的 zip 包）中的渲染内核与图标、字体、
+- UNL-topology 工作台（hbugs001 开发，用户提供的 zip 包）中的渲染内核与图标、字体、
   jsPlumb 构建，见 src/renderer/public/topology-kernel/ 与
   THIRD-PARTY-NOTICES.md。
 

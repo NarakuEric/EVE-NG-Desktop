@@ -198,6 +198,57 @@
     }
   }
 
+  /** 拖动或画布重绘后，把流光/无线覆盖层对齐到连接器与节点的新坐标（不重建 SVG，保留光点动画连续性） */
+  function syncOverlayGeometry() {
+    var world = document.getElementById('world')
+    if (!world) return
+    var connectors = Array.prototype.slice.call(world.querySelectorAll('svg.jtk-connector'))
+
+    var trafficSvg = document.getElementById('traffic-overlay')
+    if (trafficSvg) {
+      var groups = trafficSvg.querySelectorAll('g[data-edge-index]')
+      for (var gi = 0; gi < groups.length; gi++) {
+        var g = groups[gi]
+        var conn = connectors[Number(g.getAttribute('data-edge-index'))]
+        if (!conn) continue
+        var connPath = conn.querySelector('path')
+        var line = g.querySelector('path.tf-line')
+        if (connPath && line) {
+          var d = connPath.getAttribute('d')
+          if (d) line.setAttribute('d', d)
+        }
+        var offX = parseFloat(conn.style.left) || 0
+        var offY = parseFloat(conn.style.top) || 0
+        g.setAttribute('transform', 'translate(' + offX + ',' + offY + ')')
+      }
+    }
+
+    var wirelessSvg = document.getElementById('wireless-overlay')
+    if (wirelessSvg) {
+      var circles = wirelessSvg.querySelectorAll('circle[data-ap-id]')
+      for (var ci = 0; ci < circles.length; ci++) {
+        var apBox = world.querySelector('.topology-node[data-node-id="' + circles[ci].getAttribute('data-ap-id') + '"]')
+        if (!apBox) continue
+        circles[ci].setAttribute('cx', String((parseFloat(apBox.style.left) || 0) + 32))
+        circles[ci].setAttribute('cy', String((parseFloat(apBox.style.top) || 0) + 32))
+      }
+      var badges = wirelessSvg.querySelectorAll('[data-sta-id]')
+      for (var bi = 0; bi < badges.length; bi++) {
+        var staBox = world.querySelector('.topology-node[data-node-id="' + badges[bi].getAttribute('data-sta-id') + '"]')
+        if (!staBox) continue
+        var left = parseFloat(staBox.style.left) || 0
+        var top = parseFloat(staBox.style.top) || 0
+        if (badges[bi].tagName.toLowerCase() === 'rect') {
+          badges[bi].setAttribute('x', String(left + 8))
+          badges[bi].setAttribute('y', String(top + 74))
+        } else {
+          badges[bi].setAttribute('x', String(left + 14))
+          badges[bi].setAttribute('y', String(top + 86))
+        }
+      }
+    }
+  }
+
   function repaintNow() {
     if (repaintPending) return
     repaintPending = true
@@ -205,6 +256,7 @@
       repaintPending = false
       try {
         if (instance && typeof instance.repaintEverything === 'function') instance.repaintEverything()
+        syncOverlayGeometry()
       } catch (err) {
         /* 忽略重绘异常 */
       }
@@ -424,6 +476,7 @@
       // jsPlumb 连接器 path 的 d 坐标相对于连接器的 SVG 原点，必须平移到世界坐标
       var conn = connectors[edgeIndex]
       var g = document.createElementNS(SVG_NS, 'g')
+      g.setAttribute('data-edge-index', String(edgeIndex))
       var offX = parseFloat(conn.style.left) || 0
       var offY = parseFloat(conn.style.top) || 0
       g.setAttribute('transform', 'translate(' + offX + ',' + offY + ')')
@@ -494,6 +547,7 @@
         circle.setAttribute('cy', String(c.y))
         circle.setAttribute('r', String(rings[ri][1]))
         circle.setAttribute('class', 'wl-ring ' + rings[ri][0])
+        circle.setAttribute('data-ap-id', String(c.apId))
         svg.appendChild(circle)
       }
     }
@@ -512,10 +566,12 @@
       rect.setAttribute('height', '17')
       rect.setAttribute('rx', '5')
       rect.setAttribute('class', 'wl-pill')
+      rect.setAttribute('data-sta-id', String(s.staId))
       var label = document.createElementNS(SVG_NS, 'text')
       label.setAttribute('x', String(left + 14))
       label.setAttribute('y', String(top + 86))
       label.setAttribute('class', 'wl-badge')
+      label.setAttribute('data-sta-id', String(s.staId))
       label.textContent = text
       svg.appendChild(rect)
       svg.appendChild(label)
@@ -540,6 +596,7 @@
     } else if (data.type === 'fit') {
       try {
         if (typeof fit === 'function') fit()
+        syncOverlayGeometry()
       } catch (err) {
         /* 忽略 */
       }
@@ -556,8 +613,6 @@
       applyTraffic(data)
     } else if (data.type === 'wireless') {
       applyWireless(data)
-    } else if (data.type === 'fit') {
-      if (typeof fit === 'function') fit()
     }
   })
 

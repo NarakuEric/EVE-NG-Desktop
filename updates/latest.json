@@ -1,11 +1,11 @@
 {
-  "version": "1.4.1",
-  "buildId": "1.4.1+20270101-0550",
-  "builtAt": "2026-12-31T21:51:00.476Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.1.exe",
-  "size": 98048179,
-  "sha512": "bcaad8820134ec8eb9818ab3d6ca3fe0f44483f20d5c8672f5e514e36082b19bbf775b60d29fa19b7238396c15658f17ddabaf90296520b94c7e57290370c72a",
-  "notes": "修正过滤规则驱动的线缆流光与一批界面细节。\n\n- **过滤规则流光修复**：EVE Pro `/traffic-ws` 需带 `lab_id` 与 `tenant_id` 才会推送当前实验的规则命中，此前连接裸地址导致规则正确却看不到流光；现按 EVE 网页端同款参数连接，实测用户已配置的 `icmp` 规则命中后线缆按 `#ef6529` 着色显示流光。\n- **文案统一「报文捕获」**：工具栏按钮、节点卡片「新建报文捕获」、窗口标题与胶囊统一改为「报文捕获」，替换原先不够贴切的「抓包」表述。\n- **画布居中**：窗口尺寸变化（如最大化）时自动重新适配画布，拓扑保持在画布中央。\n- **报文捕获窗口细节**：合并「缩小到右下角胶囊」与「最小化窗口」为一个按钮；「导出 pcap」移到状态栏，工具栏保持单行；修复首次打开时接口列表需切换节点才显示的问题。\n- **节点卡片瘦身**：移除「接口」信息行，收紧内边距与行距，卡片高度更紧凑。",
+  "version": "1.4.2",
+  "buildId": "1.4.2+20270101-0640",
+  "builtAt": "2026-12-31T22:41:13.289Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.2.exe",
+  "size": 98046267,
+  "sha512": "7773928b740c6e58d3e1c4497a70f202b749ef6df72a1b5b5186c09d69bcdafd74decb47d204d79faf366abd55a06d8c15fe83934ab60d8114eba6655f9b29c2",
+  "notes": "修正拖动节点时线缆流光与无线覆盖不跟随的问题，并修正致谢归属。\n\n- **拖动跟随流光**：拖动节点或可见网络时，流光覆盖层按 jsPlumb 连接器新坐标实时同步路径与偏移，不重建 SVG，光点动画连续；无线覆盖环与信号徽标同步跟随，松开后按新距离重算 RSSI。\n- **致谢归属修正**：明确 Emulatedlab 论坛（eml 论坛）、EVE-NG Pro 中国区代理与随包内置的 UNL-topology 内核均出自 hbugs001；同步更新关于面板、README、LICENSE、NOTICE、THIRD-PARTY-NOTICES 与安装器文案。\n- **离线回归**：新增 `scripts/smoke-traffic-drag.mjs`，验证拖动时覆盖层几何同步与光点保留。",
   "keyId": "narakueric-2027-01",
-  "signature": "dMfbmUZd+qPAT7oeLtgCu4aJHcCYbX2H1J2ibMhkMElGgS4hVw7GEPKtuxdd33wYirr+TN9ji7JlMecIfad8Dw=="
+  "signature": "jLJzp5RmT9OkA+6VjpN71LDYrhYu0IOPVpT0Tk2/Yl7/hdISIvStwfi6KKpNoC+jqUfX4Fdl6y0mDcF9hlpRBQ=="
 }
