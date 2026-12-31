@@ -1,0 +1,9 @@
+{
+  "githubRepo": "NarakuEric/EVE-NG-Desktop",
+  "githubApi": "https://api.github.com",
+  "releaseTagPrefix": "v",
+  "officialUrl": "https://github.com/NarakuEric/EVE-NG-Desktop",
+  "rawBranch": "main",
+  "manifestPath": "updates/latest.json",
+  "rawBase": "https://raw.githubusercontent.com"
+}

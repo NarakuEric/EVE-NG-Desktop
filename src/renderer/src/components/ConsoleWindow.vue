@@ -1,0 +1,702 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { Bottom, Close, Minus, Monitor, Refresh } from '@element-plus/icons-vue'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import type { DetachedConsoleTab } from '@shared/types'
+import { useAppearanceStore } from '@/stores/appearance'
+import { ConsoleWriter } from '@/utils/console-writer'
+import type { TermVendor } from '@shared/term-highlight'
+
+interface TabState {
+  tabId: string
+  nodeId: number
+  nodeName: string
+  url: string
+  path: string
+  vendorHint?: TermVendor
+  status: 'connecting' | 'connected' | 'closed'
+  errorText: string
+  sessionId: string
+}
+
+const appearance = useAppearanceStore()
+const tabs = ref<TabState[]>([])
+const activeTabId = ref('')
+const panes = new Map<string, HTMLElement>()
+const terms = new Map<string, { term: Terminal; fit: FitAddon; writer: ConsoleWriter }>()
+let offTabs: (() => void) | null = null
+let offData: (() => void) | null = null
+let offExit: (() => void) | null = null
+let resizeRaf = 0
+let disposed = false
+
+const activeTab = computed(() => tabs.value.find((tab) => tab.tabId === activeTabId.value) ?? null)
+
+
+function bindPane(tabId: string, el: Element | ComponentPublicInstance | null): void {
+  if (el instanceof HTMLElement) panes.set(tabId, el)
+  else panes.delete(tabId)
+}
+
+function ensureTerminal(tab: TabState): void {
+  if (terms.has(tab.tabId)) return
+  const host = panes.get(tab.tabId)
+  if (!host) return
+  const term = new Terminal({
+    cursorBlink: true,
+    cursorStyle: 'bar',
+    fontSize: appearance.termFontSize,
+    lineHeight: 1.25,
+    fontFamily: appearance.monoStack,
+    scrollback: 5000,
+    theme: appearance.terminalTheme
+  })
+  const fit = new FitAddon()
+  term.loadAddon(fit)
+  term.open(host)
+  try {
+    fit.fit()
+  } catch {
+    /* 容器尚未布局完成 */
+  }
+  term.onData((data) => {
+    if (tab.status === 'connected' && tab.sessionId) {
+      window.eve.console.write(tab.sessionId, data)
+    }
+  })
+  const writer = new ConsoleWriter(term, appearance.termHighlight, tab.vendorHint ?? null)
+  terms.set(tab.tabId, { term, fit, writer })
+}
+
+function fitTab(tabId: string): void {
+  const entry = terms.get(tabId)
+  if (!entry) return
+  try {
+    entry.fit.fit()
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function disposeTerm(tabId: string): void {
+  const entry = terms.get(tabId)
+  if (entry) {
+    entry.writer.dispose()
+    try {
+      entry.term.dispose()
+    } catch {
+      /* 忽略 */
+    }
+    terms.delete(tabId)
+  }
+  panes.delete(tabId)
+}
+
+function cleanupTab(tab: TabState): void {
+  if (tab.sessionId) {
+    try {
+      window.eve.console.close(tab.sessionId)
+    } catch {
+      /* 忽略 */
+    }
+    tab.sessionId = ''
+  }
+  disposeTerm(tab.tabId)
+}
+
+async function connectTab(tab: TabState): Promise<void> {
+  if (disposed || !tabs.value.some((item) => item.tabId === tab.tabId)) return
+  if (tab.sessionId) {
+    try {
+      window.eve.console.close(tab.sessionId)
+    } catch {
+      /* 忽略 */
+    }
+    tab.sessionId = ''
+  }
+  tab.status = 'connecting'
+  tab.errorText = ''
+  const res = await window.eve.console.open(
+    { nodeId: tab.nodeId, nodeName: tab.nodeName, url: tab.url, path: tab.path },
+    120,
+    32
+  )
+  if (disposed || !tabs.value.some((item) => item.tabId === tab.tabId)) {
+    if (res.ok) {
+      try {
+        window.eve.console.close(res.data.sessionId)
+      } catch {
+        /* 忽略 */
+      }
+    }
+    return
+  }
+  if (!res.ok) {
+    tab.status = 'closed'
+    tab.errorText = res.error.message
+    return
+  }
+  tab.sessionId = res.data.sessionId
+  tab.status = 'connected'
+  if (tab.tabId === activeTabId.value) {
+    await nextTick()
+    fitTab(tab.tabId)
+    terms.get(tab.tabId)?.term.focus()
+  }
+}
+
+function activate(tabId: string): void {
+  if (!tabs.value.some((tab) => tab.tabId === tabId)) return
+  activeTabId.value = tabId
+  void nextTick(() => {
+    fitTab(tabId)
+    terms.get(tabId)?.term.focus()
+  })
+}
+
+function reconnect(tabId: string): void {
+  const tab = tabs.value.find((item) => item.tabId === tabId)
+  if (!tab || tab.status === 'connecting') return
+  terms.get(tabId)?.term.write('\r\n\x1b[38;5;245m[正在重新连接…]\x1b[0m\r\n')
+  void connectTab(tab)
+}
+
+async function applyTabs(list: DetachedConsoleTab[], focusTabId?: string | null): Promise<void> {
+  const previous = new Map(tabs.value.map((tab) => [tab.tabId, tab]))
+  const next: TabState[] = []
+  const added: TabState[] = []
+  for (const item of list) {
+    const existing = previous.get(item.tabId)
+    if (existing) {
+      existing.nodeId = item.nodeId
+      existing.nodeName = item.nodeName
+      existing.url = item.url
+      existing.path = item.path
+      existing.vendorHint = item.vendorHint
+      next.push(existing)
+    } else {
+      const created: TabState = {
+        tabId: item.tabId,
+        nodeId: item.nodeId,
+        nodeName: item.nodeName,
+        url: item.url,
+        path: item.path,
+        vendorHint: item.vendorHint,
+        status: 'connecting',
+        errorText: '',
+        sessionId: ''
+      }
+      next.push(created)
+      added.push(created)
+    }
+  }
+  for (const old of tabs.value) {
+    if (!next.includes(old)) cleanupTab(old)
+  }
+  tabs.value = next
+  const addedIds = new Set(added.map((tab) => tab.tabId))
+  if (focusTabId && next.some((tab) => tab.tabId === focusTabId)) {
+    activeTabId.value = focusTabId
+  } else if (!next.some((tab) => tab.tabId === activeTabId.value)) {
+    activeTabId.value = added.length ? added[added.length - 1].tabId : (next[0]?.tabId ?? '')
+  }
+  if (!next.length) {
+    activeTabId.value = ''
+    return
+  }
+  await nextTick()
+  // tabs.value 里的元素才是 Vue 的响应式代理；
+  // 直接改动 added 里的原始对象不会触发状态更新（标签会一直显示“连接中”）
+  const liveTabs = tabs.value
+  for (const tab of liveTabs) ensureTerminal(tab)
+  for (const tab of liveTabs) {
+    if (addedIds.has(tab.tabId)) void connectTab(tab)
+  }
+  const active = activeTabId.value
+  if (active) {
+    await nextTick()
+    fitTab(active)
+    terms.get(active)?.term.focus()
+  }
+}
+
+async function closeTab(tabId: string): Promise<void> {
+  const tab = tabs.value.find((item) => item.tabId === tabId)
+  if (!tab) return
+  cleanupTab(tab)
+  tabs.value = tabs.value.filter((item) => item.tabId !== tabId)
+  if (activeTabId.value === tabId) {
+    activeTabId.value = tabs.value[0]?.tabId ?? ''
+  }
+  try {
+    const remaining = await window.eve.windowConsole.removeTab(tabId)
+    if (!disposed) await applyTabs(remaining)
+  } catch {
+    /* 最后一个标签关闭时主进程会直接关闭窗口 */
+  }
+}
+
+async function dockTab(tabId: string): Promise<void> {
+  const tab = tabs.value.find((item) => item.tabId === tabId)
+  if (!tab) return
+  cleanupTab(tab)
+  tabs.value = tabs.value.filter((item) => item.tabId !== tabId)
+  if (activeTabId.value === tabId) {
+    activeTabId.value = tabs.value[0]?.tabId ?? ''
+  }
+  try {
+    const remaining = await window.eve.windowConsole.dock(tabId)
+    if (!disposed) await applyTabs(remaining)
+  } catch {
+    /* 最后一个标签停靠后主进程会直接关闭窗口 */
+  }
+}
+
+function minimize(): void {
+  window.eve.window.minimize()
+}
+
+function closeWindow(): void {
+  window.eve.window.close()
+}
+
+watch(
+  () => [appearance.theme, appearance.monoFont, appearance.termFontSize, appearance.termHighlight] as const,
+  () => {
+    for (const { term, fit, writer } of terms.values()) {
+      term.options.fontSize = appearance.termFontSize
+      term.options.fontFamily = appearance.monoStack
+      term.options.theme = appearance.terminalTheme
+      writer.setMode(appearance.termHighlight)
+      try {
+        fit.fit()
+      } catch {
+        /* 忽略 */
+      }
+    }
+  }
+)
+
+function onResize(): void {
+  if (resizeRaf) cancelAnimationFrame(resizeRaf)
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0
+    if (activeTabId.value) fitTab(activeTabId.value)
+  })
+}
+
+onMounted(async () => {
+  offTabs = window.eve.windowConsole.onTabs((state) => {
+    void applyTabs(state.tabs, state.focusTabId)
+  })
+  offData = window.eve.console.onData(({ sessionId, data }) => {
+    const tab = tabs.value.find((item) => item.sessionId === sessionId)
+    if (tab) terms.get(tab.tabId)?.writer.write(data)
+  })
+  offExit = window.eve.console.onExit(({ sessionId, reason }) => {
+    const tab = tabs.value.find((item) => item.sessionId === sessionId)
+    if (!tab) return
+    tab.status = 'closed'
+    tab.errorText = reason ? `连接已断开：${reason}` : ''
+    terms.get(tab.tabId)?.writer.writeRaw(
+      `\r\n\x1b[38;5;214m[连接已断开${reason ? `：${reason}` : ''}]\x1b[0m\r\n`
+    )
+  })
+  window.addEventListener('resize', onResize)
+  try {
+    const initial = await window.eve.windowConsole.list()
+    if (!disposed) await applyTabs(initial)
+  } catch {
+    /* 忽略初始化失败 */
+  }
+})
+
+onBeforeUnmount(() => {
+  disposed = true
+  window.removeEventListener('resize', onResize)
+  if (resizeRaf) cancelAnimationFrame(resizeRaf)
+  offTabs?.()
+  offData?.()
+  offExit?.()
+  for (const tab of tabs.value) cleanupTab(tab)
+  tabs.value = []
+})
+</script>
+
+<template>
+  <div class="console-window">
+    <header class="cw-head">
+      <div class="cw-brand" aria-hidden="true">
+        <el-icon><Monitor /></el-icon>
+      </div>
+      <div class="cw-tabs" role="tablist" aria-label="窗口控制台标签">
+        <el-button
+          v-for="tab in tabs"
+          :key="tab.tabId"
+          class="cw-tab"
+          :class="{ active: tab.tabId === activeTabId, closed: tab.status === 'closed' }"
+          role="tab"
+          :aria-selected="tab.tabId === activeTabId"
+          :title="tab.nodeName"
+          @click="activate(tab.tabId)"
+        >
+          <i class="tab-dot" :class="tab.status"></i>
+          <span class="tab-name ellipsis">{{ tab.nodeName }}</span>
+          <span
+            class="tab-close"
+            role="button"
+            title="关闭标签"
+            @click.stop="closeTab(tab.tabId)"
+          >
+            <el-icon><Close /></el-icon>
+          </span>
+        </el-button>
+        <span v-if="!tabs.length" class="cw-empty-tab">没有控制台标签</span>
+      </div>
+      <div class="cw-actions">
+        <span class="cw-count" :title="`${tabs.length} 个控制台标签`">{{ tabs.length }}</span>
+        <el-button
+          class="cw-btn"
+          text
+          circle
+          title="重新连接当前标签"
+          :disabled="!activeTab || activeTab.status === 'connecting'"
+          @click="activeTab && reconnect(activeTab.tabId)"
+        >
+          <el-icon><Refresh /></el-icon>
+        </el-button>
+        <el-button
+          class="cw-btn"
+          text
+          circle
+          title="停靠回主窗口底栏"
+          :disabled="!activeTab"
+          @click="activeTab && dockTab(activeTab.tabId)"
+        >
+          <el-icon><Bottom /></el-icon>
+        </el-button>
+        <el-button class="cw-btn" text circle title="最小化" @click="minimize">
+          <el-icon><Minus /></el-icon>
+        </el-button>
+        <el-button class="cw-btn close" text circle title="关闭窗口" @click="closeWindow">
+          <el-icon><Close /></el-icon>
+        </el-button>
+      </div>
+    </header>
+
+    <div class="cw-body">
+      <div
+        v-for="tab in tabs"
+        v-show="tab.tabId === activeTabId"
+        :key="tab.tabId"
+        class="cw-pane"
+      >
+        <div :ref="(el) => bindPane(tab.tabId, el)" class="cw-term"></div>
+        <div v-if="tab.status !== 'connected'" class="cw-overlay">
+          <span v-if="tab.status === 'connecting'" class="cw-spinner" aria-hidden="true"></span>
+          <p class="ellipsis">
+            {{ tab.status === 'connecting' ? '正在连接节点控制台…' : (tab.errorText || '连接已断开') }}
+          </p>
+          <el-button
+            v-if="tab.status === 'closed'"
+            type="primary"
+            size="small"
+            @click="reconnect(tab.tabId)"
+          >
+            重新连接
+          </el-button>
+        </div>
+      </div>
+      <div v-if="!tabs.length" class="cw-no-tab">窗口内没有控制台，请在主窗口底部控制台点击「弹出为独立窗口」。</div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.console-window {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--console-bg);
+  color: var(--console-text);
+}
+
+.cw-head {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  background: var(--console-head);
+  border-bottom: 1px solid var(--console-line);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.cw-brand {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+
+  .el-icon {
+    font-size: 17px;
+    color: var(--console-accent);
+  }
+}
+
+.cw-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* 标签栏空白处可拖动窗口；标签本身与按钮设为 no-drag */
+  -webkit-app-region: drag;
+
+  &::-webkit-scrollbar {
+    height: 0;
+  }
+}
+
+.cw-tab {
+  flex: none;
+  max-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 8px 0 12px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--console-dim) !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s ease;
+  -webkit-app-region: no-drag;
+
+  & > :deep(span) {
+    display: contents;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: transparent;
+  }
+
+  .tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+    background: #f59e0b;
+
+    &.connected {
+      background: #34d399;
+    }
+
+    &.closed {
+      background: #f87171;
+    }
+  }
+
+  .tab-name {
+    min-width: 0;
+  }
+
+  .tab-close {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    color: #6d84a5;
+    opacity: 0.75;
+    flex: none;
+
+    .el-icon {
+      font-size: 12px;
+    }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      opacity: 1;
+    }
+  }
+
+  &:hover {
+    color: #dbe8f8 !important;
+    background: transparent !important;
+  }
+
+  &.active,
+  &.active:hover {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+
+    &::after {
+      background: var(--console-accent);
+    }
+  }
+
+  &.closed .tab-name {
+    color: #94a3b8;
+    text-decoration: line-through;
+    text-decoration-color: rgba(248, 113, 113, 0.6);
+  }
+}
+
+.cw-empty-tab {
+  align-self: center;
+  font-size: 12px;
+  color: #6d84a5;
+  padding-left: 6px;
+}
+
+.cw-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.cw-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--console-accent);
+  background: rgba(94, 234, 212, 0.14);
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+
+.cw-btn {
+  -webkit-app-region: no-drag;
+  width: 34px !important;
+  height: 30px !important;
+  min-width: 34px;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #9fb3cf !important;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: #ffffff !important;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &.close:hover {
+    background: #e5484d !important;
+    color: #ffffff !important;
+  }
+
+  .el-icon {
+    font-size: 15px;
+  }
+}
+
+.cw-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: var(--console-bg);
+}
+
+.cw-pane {
+  position: absolute;
+  inset: 0;
+}
+
+.cw-term {
+  position: absolute;
+  inset: 0;
+  padding: 8px 12px 10px;
+
+  :deep(.xterm) {
+    height: 100%;
+  }
+
+  :deep(.xterm-viewport) {
+    background-color: transparent !important;
+  }
+}
+
+.cw-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 40px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--console-panel);
+  border: 1px solid rgba(148, 178, 214, 0.24);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+  color: #cbd9ec;
+
+  p {
+    min-width: 0;
+    max-width: 420px;
+  }
+}
+
+.cw-spinner {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 178, 214, 0.3);
+  border-top-color: #5eead4;
+  animation: spin 0.8s linear infinite;
+}
+
+.cw-no-tab {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  font-size: 13px;
+  color: #6d84a5;
+  text-align: center;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>

@@ -1,0 +1,59 @@
+# EVE-NG Desktop v1.0.0 项目审核报告
+
+审核日期：2027-01-01  
+审核范围：`src/main`（主进程 / EVE API / 控制台 / 抓包 / 存储）、`src/preload`、`src/shared`、`src/renderer`（Vue 组件 / 状态 / 样式 / 文案）、`agent/`、构建与发布配置、文档与许可声明。  
+审核方式：全量代码走查、CSS 变量与控件静态扫描、TypeScript 类型检查、Vitest 单元测试、Playwright 真机界面回归（EVE-NG Pro 7.4）。
+
+## 一、结论
+
+- 前端 / 后端主流程可稳定运行；拓扑渲染、位置写回、预配切换、控制台、逻辑拓扑缓存、应用内抓包与追踪流均已通过真机回归。
+- 本次共发现并修复 **20 项**问题（其中 UI/样式 5 项、文案与版本一致性 6 项、后端健壮性与安全 5 项、构建与发布 4 项），并新增关于 / 更新中心、签名更新清单、exe 安装包升级与专属应用图标。
+- 剩余 0 项阻断发布的问题；已知限制见 README。
+
+## 二、前端 / UI 问题
+
+| 编号 | 严重度 | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- | --- |
+| F-01 | 高 | 全局样式使用了未定义的 `--ink`、`--green`、`--amber`、`--red`，导致启动页背景色失效、状态圆点（运行中/启动中/异常）丢失颜色 | `src/renderer/src/styles/main.scss` | 在 `:root` 与深色主题补齐四个变量；静态扫描确认所有 `var(--*)` 均已定义 |
+| F-02 | 中 | 登录页存在重复的 `pointer-events: none`；登录按钮未设置 `native-type="submit"`，回车提交只覆盖密码框 | `src/renderer/src/components/LoginView.vue` | 清理重复样式；按钮改为表单提交并保留回车提交 |
+| F-03 | 低 | 顶栏存在未使用的 `hasStatus` 计算属性；版本号兜底硬编码 `0.1.0` | `AppTopbar.vue`、`AppSidebar.vue`、`LoginView.vue` | 删除无用计算；版本号改为编译期构建元信息 `__BUILD_META__` |
+| F-04 | 低 | 前一轮已统一 Element Plus 控件，但审核确认仍存在未样式化按钮风险点 | 全 `src/renderer/src/**/*.vue` | 静态扫描确认 0 个原生 `<button>` / `<input>`；全部为 Element Plus 组件 |
+| F-05 | 低 | 首页文案出现开发者术语「来自 /api/status」；登录页「原生桌面外壳」易与原生控件混淆 | `DashboardHome.vue`、`LoginView.vue` | 改为「来自 EVE-NG 实时状态」与「桌面工作台」 |
+
+## 三、文案与一致性
+
+| 编号 | 严重度 | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- | --- |
+| C-01 | 中 | 批量/预配提示仍使用旧文案「已清空配置」，与界面「擦除配置（Wipe）」不一致 | `src/main/eve-client.ts` | 统一为「已擦除配置」 |
+| C-02 | 低 | 节点接口数量把以太网口写成「电口」 | `NodeInspector.vue` | 改为「以太网口」 |
+| C-03 | 中 | 登录失败直接显示 EVE 英文原始错误 `Authentication failed: invalid username/password. (90014).` | `LoginView.vue` | 映射为中文说明：用户名或密码错误，或该账号已在其他终端登录 |
+| C-04 | 低 | 工作区状态注释仍写「用于画布提示条」，该提示条已在 v0.4 移除 | `stores/workspace.ts` | 更新为错误提示与回滚用途 |
+| C-05 | 低 | 包描述存在错别字「浏览器实验库」；`NOTICE`、`LICENSE` 仍描述为只读、只做清空 | `package.json`、`NOTICE`、`LICENSE` | 修正描述；更新版权人与功能说明，补充更新中心与借鉴来源声明 |
+| C-06 | 低 | 旧状态色变量缺失导致文档中的状态图例与实际颜色不一致 | `main.scss`／画布图例 | 随 F-01 一并修复 |
+
+## 四、后端与安全
+
+| 编号 | 严重度 | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- | --- |
+| B-01 | 中 | 重新登录 / 切换服务器未清空逻辑拓扑图片缓存，可能返回上一个服务器同编号图片 | `src/main/eve-client.ts` | `configure()` 时清空 `pictureCache` |
+| B-02 | 中 | 抓包流在窗口销毁 / 连接失败时未移除 `destroyed` 监听，URL 构造失败时未停止已创建的远端抓包会话 | `src/main/capture-stream.ts` | 保存并移除监听；失败时调用 `captureAgentStop` |
+| B-03 | 中 | 主窗口与独立控制台窗口未限制 `will-navigate`，外链打开未限定协议 | `src/main/index.ts` | 阻止跨源导航；普通新窗口仅允许 https；更新中心外链使用白名单（官方 GitHub / 许可页） |
+| B-04 | 中 | 本地逻辑拓扑索引直接覆盖写入，且未校验索引中的文件名；异常退出可能损坏索引 | `src/main/topology-store.ts` | 校验 `basename(file) === file`；索引改为临时文件 + rename 原子替换 |
+| B-05 | 低 | 更新流程需防止第三方镜像 / 伪造清单 | 新增 `update-source.ts` / `update-download.ts` | Ed25519 验签 + SHA512 + 文件大小校验；仅允许 https；更新源编译期固化；本地安装包需与已验签清单一致 |
+
+## 五、构建与发布
+
+| 编号 | 严重度 | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- | --- |
+| R-01 | 高 | 无专属 exe 图标，打包使用 Electron 默认图标 | `build/` | 新增 `scripts/gen-icon.mjs` 生成 256/128/64/48/32/16 多尺寸 `build/icon.ico` 与 `icon.png`，用于 exe、安装器、快捷方式与开发窗口 |
+| R-02 | 中 | 缺少 Windows 版本元信息、安装向导升级识别与数据保留说明 | `package.json`、`build/installer.nsh` | 增加版权 / 商标 / 产物命名；安装器区分全新安装、同版本重装、升级与降级，说明 `%APPDATA%\eve-ng-desktop` 数据保留 |
+| R-03 | 中 | 缺少关于 / 更新中心、构建号与更新源配置 | `src/main/updater.ts`、`src/renderer/src/components/AboutDialog.vue`、`UpdateCenterDialog.vue`、`build-meta.cjs` | 新增完整功能：启动静默检查、顶栏红点、版本/构建号、更新说明、下载进度、自动升级、本地安装包选择、签名状态 |
+| R-04 | 中 | 缺少发布脚本与仓库清单，无法自动生成签名 manifest 与上传 Release | `scripts/release.mjs`、`scripts/sign-manifest.mjs`、`scripts/publish-github.mjs`、`update-source.json`、`author.json` | 新增发布链路：构建 NSIS → 生成 `updates/latest.json` → 私钥签名 → 上传 Release（Setup exe + latest.json）并回读校验 |
+
+## 六、验证记录
+
+- `npm run typecheck`：vue-tsc + tsc 通过。
+- `npm test`：5 个测试文件、61 项测试通过（含终端语法高亮、抓包协议解析/追踪流、更新源验签、版本比较、下载 SHA512 校验等）。
+- `npm run release`：成功构建 `dist/EVE-NG Desktop Setup 1.0.0.exe`（NSIS，约 93 MB）与签名后的 `updates/latest.json`。
+- 真机界面回归（临时实验，结束后已清理）：拓扑与要素、锁定与接口配色、拖动写回、多标签控制台、应用内抓包、关于与更新中心（含模拟更高版本展示、签名校验与错误状态）。
+- 仓库发布：`NarakuEric/EVE-NG-Desktop` 推送源码并创建 `v1.0.0` Release，资产 `EVE-NG.Desktop.Setup.1.0.0.exe` 与 `latest.json` 回读校验通过。

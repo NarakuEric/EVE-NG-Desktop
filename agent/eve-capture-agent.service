@@ -1,0 +1,15 @@
+[Unit]
+Description=EVE-NG Desktop capture agent (tcpdump on EVE node taps)
+After=network.target apache2.service
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/eve-capture-agent --host 127.0.0.1 --port 8898
+Restart=always
+RestartSec=2
+User=root
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

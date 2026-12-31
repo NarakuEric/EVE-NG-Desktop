@@ -1,0 +1,5 @@
+Source: https://192.168.135.132/assets/jsplumb.browser-ui.es-CNieudsn.js
+Retrieved from the user-authorized EVE-NG installation, 2026-11-18.
+Original SHA256: 9613DCE5B679B23670D1DE995CB0A8FBDC724C3F82AE214255B0DDC0B4D59637
+Packaging: original self-contained module body, IIFE wrapper, newInstance export.
+The exact semantic version and upstream license notice were not present in the minified server asset. No version number is inferred from its filename.

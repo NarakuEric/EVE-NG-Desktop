@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+out/
+dist/
+.vite/
+*.tsbuildinfo
+
+# 本地测试产物（截图、临时日志）
+logs/
+*.log
+smoke-*.png
+
+# 凭据与签名材料绝不进仓库
+*.pem
+*.key
+secrets/
+profile.json

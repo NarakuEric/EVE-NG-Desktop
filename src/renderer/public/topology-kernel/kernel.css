@@ -1,0 +1,193 @@
+/* 外壳适配层：只保留画布，隐藏 UNL-topology 自带界面 */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--k-bg, #f7f9fc);
+}
+
+header,
+body > main > aside,
+.bar,
+#status,
+#empty,
+#details {
+  display: none !important;
+}
+
+main {
+  display: block !important;
+  height: 100vh !important;
+}
+
+section {
+  display: block !important;
+  height: 100vh !important;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  background-color: var(--k-bg, #f7f9fc);
+  background-image: radial-gradient(var(--k-dot, #d9e0ec) 1px, transparent 1px);
+  background-size: 22px 22px;
+  cursor: grab;
+}
+
+#stage:active {
+  cursor: grabbing;
+}
+
+.topology-node {
+  border-radius: 10px;
+  transition: filter 0.15s ease;
+}
+
+.topology-node:hover {
+  filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.2));
+}
+
+.topology-node::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #94a3b8;
+  border: 2px solid var(--k-bg, #ffffff);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  display: none;
+  pointer-events: none;
+}
+
+.topology-node.has-status::after {
+  display: block;
+}
+
+.topology-node.st-2::after {
+  background: #16a34a;
+}
+
+.topology-node.st-1::after {
+  background: #f59e0b;
+  animation: kernel-status-pulse 1.2s ease-in-out infinite;
+}
+
+.topology-node.st-3::after {
+  background: #ef4444;
+}
+
+.topology-node.selected {
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px #3b6cf6,
+    0 8px 22px rgba(59, 108, 246, 0.22);
+  background: rgba(59, 108, 246, 0.05);
+}
+
+@keyframes kernel-status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-node.st-1::after {
+    animation: none;
+  }
+}
+
+/* 拓扑视图：本地拖动节点 / 可见网络调整布局（不写回 EVE），空白处仍可拖动画布平移 */
+body.layout-editing .topology-node {
+  cursor: grab;
+}
+
+body.layout-editing .topology-node:hover {
+  outline: 1.5px dashed #7b9bf8;
+  outline-offset: 5px;
+}
+
+body.layout-editing .topology-node.dragging {
+  cursor: grabbing;
+  outline: 1.5px solid #3b6cf6;
+  outline-offset: 5px;
+  filter: drop-shadow(0 8px 18px rgba(15, 27, 45, 0.28));
+  z-index: 1200 !important;
+}
+
+
+/* 深色主题下调整节点名称、接口标签颜色（图标与链路保持 EVE 原样） */
+body.k-dark {
+  color: var(--k-label, #e7eefb);
+}
+
+body.k-dark .node text {
+  fill: var(--k-label, #e7eefb);
+  stroke: var(--k-bg, #0c1627);
+}
+
+body.k-dark .port {
+  fill: var(--k-port, #a9bad2);
+  stroke: var(--k-bg, #0c1627);
+}
+
+body.k-dark .interface-layer .interface-label {
+  fill: var(--k-port, #a9bad2);
+}
+
+body.k-dark .eve-interface {
+  background: #14243c;
+  border-color: #2c4162;
+  color: #c6d6ee;
+}
+
+body.k-dark .interface-background {
+  fill: #14243c;
+  stroke: #2c4162;
+}
+
+body.k-dark .topology-node:hover {
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55));
+}
+
+/* 接口标签配色：Serial（紫）与 POS（橙）区分显示 */
+.eve-interface.iface-serial {
+  color: #6d28d9 !important;
+  border-color: #7c3aed !important;
+  background: #f3e8ff !important;
+  font-weight: 600;
+}
+
+.eve-interface.iface-pos {
+  color: #c2410c !important;
+  border-color: #ea580c !important;
+  background: #ffedd5 !important;
+  font-weight: 600;
+}
+
+body.k-dark .eve-interface.iface-serial {
+  color: #ddd6fe !important;
+  border-color: #8b5cf6 !important;
+  background: rgba(124, 58, 237, 0.28) !important;
+}
+
+body.k-dark .eve-interface.iface-pos {
+  color: #fed7aa !important;
+  border-color: #f97316 !important;
+  background: rgba(234, 88, 12, 0.28) !important;
+}
+
+body.layout-locked .topology-node {
+  cursor: pointer;
+}

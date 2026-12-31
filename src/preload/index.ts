@@ -1,0 +1,114 @@
+import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
+import type {
+  CaptureReplayPayload,
+  CaptureStreamEvent,
+  ConsoleDataEvent,
+  ConsoleExitEvent,
+  DetachedConsoleTab,
+  DetachedTabsState,
+  EveBridge,
+  LocalInstallPickResult,
+  UpdateCheckResult,
+  UpdateInstallResult,
+  UpdateProgress,
+  UpdateSourceInfo
+} from '@shared/types'
+
+const api: EveBridge = {
+  app: {
+    info: () => ipcRenderer.invoke('app:info')
+  },
+  auth: {
+    savedProfile: () => ipcRenderer.invoke('auth:saved-profile'),
+    login: (payload) => ipcRenderer.invoke('auth:login', payload),
+    logout: () => ipcRenderer.invoke('auth:logout')
+  },
+  status: () => ipcRenderer.invoke('eve:system-status'),
+  folder: (path) => ipcRenderer.invoke('eve:folder', path),
+  labSnapshot: (path) => ipcRenderer.invoke('eve:lab-snapshot', path),
+  labNodes: (path) => ipcRenderer.invoke('eve:lab-nodes', path),
+  nodeAction: (path, nodeId, action) => ipcRenderer.invoke('eve:node-action', path, nodeId, action),
+  applyConfigSet: (path, value) => ipcRenderer.invoke('eve:apply-configset', path, value),
+  moveNodes: (path, moves) => ipcRenderer.invoke('eve:move-nodes', path, moves),
+  moveNetwork: (path, networkId, left, top) =>
+    ipcRenderer.invoke('eve:move-network', path, networkId, left, top),
+  nodeInterfaces: (path, nodeId) => ipcRenderer.invoke('eve:node-interfaces', path, nodeId),
+  pictures: (path) => ipcRenderer.invoke('eve:pictures', path),
+  picture: (path, id) => ipcRenderer.invoke('eve:picture', path, id),
+  pictureData: (path, id) => ipcRenderer.invoke('eve:picture-data', path, id),
+  topology: {
+    list: (labPath) => ipcRenderer.invoke('topology:list', labPath),
+    importLocal: (labPath) => ipcRenderer.invoke('topology:import-local', labPath),
+    importEve: (labPath) => ipcRenderer.invoke('topology:import-eve', labPath),
+    data: (labPath, id) => ipcRenderer.invoke('topology:data', labPath, id),
+    remove: (labPath, id) => ipcRenderer.invoke('topology:remove', labPath, id)
+  },
+  startCapture: (payload) => ipcRenderer.invoke('eve:capture-start', payload),
+  capture: {
+    agentHealth: () => ipcRenderer.invoke('capture:agent-health'),
+    startAgent: (payload) => ipcRenderer.invoke('capture:agent-start', payload),
+    stopAgent: (sessionId) => ipcRenderer.invoke('capture:agent-stop', sessionId),
+    exportPcap: (sessionId, suggestedName) =>
+      ipcRenderer.invoke('capture:agent-export', sessionId, suggestedName),
+    replay: (sessionId, payload: CaptureReplayPayload) =>
+      ipcRenderer.invoke('capture:agent-replay', sessionId, payload),
+    onEvent: (cb) => {
+      const listener = (_event: IpcRendererEvent, event: CaptureStreamEvent): void => cb(event)
+      ipcRenderer.on('capture:event', listener)
+      return () => ipcRenderer.removeListener('capture:event', listener)
+    }
+  },
+  openConsoleWindow: (target) => ipcRenderer.invoke('console:open-window', target),
+  setConsoleMode: (mode) => ipcRenderer.invoke('console:set-mode', mode),
+  windowConsole: {
+    list: () => ipcRenderer.invoke('window-console:list'),
+    removeTab: (tabId) => ipcRenderer.invoke('window-console:remove-tab', tabId),
+    dock: (tabId) => ipcRenderer.invoke('window-console:dock-tab', tabId),
+    onRedock: (cb) => {
+      const listener = (_event: IpcRendererEvent, tab: DetachedConsoleTab): void => cb(tab)
+      ipcRenderer.on('console:redock', listener)
+      return () => ipcRenderer.removeListener('console:redock', listener)
+    },
+    onTabs: (cb) => {
+      const listener = (_event: IpcRendererEvent, state: DetachedTabsState): void => cb(state)
+      ipcRenderer.on('window-console:tabs', listener)
+      return () => ipcRenderer.removeListener('window-console:tabs', listener)
+    }
+  },
+  window: {
+    minimize: () => ipcRenderer.send('window:minimize'),
+    close: () => ipcRenderer.send('window:close')
+  },
+  updater: {
+    check: () => ipcRenderer.invoke('updater:check') as Promise<UpdateCheckResult>,
+    source: () => ipcRenderer.invoke('updater:source') as Promise<UpdateSourceInfo>,
+    install: () => ipcRenderer.invoke('updater:install') as Promise<UpdateInstallResult>,
+    installLocal: (filePath) =>
+      ipcRenderer.invoke('updater:install-local', filePath) as Promise<UpdateInstallResult>,
+    pickAndInstallLocal: () =>
+      ipcRenderer.invoke('updater:pick-local') as Promise<LocalInstallPickResult>,
+    openExternal: (url) => ipcRenderer.invoke('updater:open-external', url) as Promise<void>,
+    onProgress: (cb) => {
+      const listener = (_event: IpcRendererEvent, progress: UpdateProgress): void => cb(progress)
+      ipcRenderer.on('updater:progress', listener)
+      return () => ipcRenderer.removeListener('updater:progress', listener)
+    }
+  },
+  console: {
+    open: (target, cols, rows) => ipcRenderer.invoke('console:open', target, cols, rows),
+    write: (sessionId, data) => ipcRenderer.send('console:write', sessionId, data),
+    close: (sessionId) => ipcRenderer.send('console:close', sessionId),
+    onData: (cb) => {
+      const listener = (_event: IpcRendererEvent, payload: ConsoleDataEvent): void => cb(payload)
+      ipcRenderer.on('console:data', listener)
+      return () => ipcRenderer.removeListener('console:data', listener)
+    },
+    onExit: (cb) => {
+      const listener = (_event: IpcRendererEvent, payload: ConsoleExitEvent): void => cb(payload)
+      ipcRenderer.on('console:exit', listener)
+      return () => ipcRenderer.removeListener('console:exit', listener)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('eve', api)

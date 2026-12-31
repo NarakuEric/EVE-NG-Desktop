@@ -1,0 +1,201 @@
+# EVE-NG Desktop
+
+非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
+
+> 当前正式版本：**v1.0.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+
+> 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
+
+- 技术栈：Electron 35 + electron-vite + Vue 3 + TypeScript + Element Plus + Pinia + SCSS
+- 拓扑渲染：内置 UNL-topology 渲染内核（jsPlumb），把 API 数据合成为 UNL XML 后交给内核绘制
+- 许可：CC BY-NC-SA 4.0（禁止商用，需署名并以相同方式共享），详见 `LICENSE`、`NOTICE` 与 `THIRD-PARTY-NOTICES.md`
+
+## 界面预览
+
+| 更新中心 | 关于 |
+| --- | --- |
+| ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
+
+## 功能（v1.0.0）
+
+- **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
+  - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 作者 Caigou）。
+  - 更新中心：同时读取 GitHub Releases 的 `latest.json` 资产与官方仓库 `main` 分支的 `updates/latest.json`，取更高版本；校验 Ed25519 清单签名并展示签名状态、更新说明与构建号；发现更高版本时显示「下载并安装更新」。
+  - 自动升级：从官方 Release 下载 `EVE-NG Desktop Setup <version>.exe`，校验 SHA512 后启动 NSIS 静默安装（`/S`）完成覆盖升级，应用退出后由安装器升级；升级保留 `%APPDATA%\eve-ng-desktop` 下的连接配置、外观设置与本地逻辑拓扑缓存。
+  - 离线 / 受限网络：应用内无法下载时，可点「官方 Release 页面」用浏览器下载安装包，再点「选择本地安装包」按同一官方 SHA512 校验后升级；清单未通过签名验证时只允许手动下载，不自动安装。
+- **连接与工作区**：账号密码登录（HTTPS 自签证书可用）、「记住密码」经系统安全存储加密保存在本机；默认进入 `/EVE-NG_Lab_Desktop`（不存在时回退到账号目录或根目录），面包屑与文件夹/实验浏览、筛选。
+- **首页概览**：服务器版本、CPU/内存/磁盘占用、QEMU/Docker/IOL/Dynamips/VPCS 运行数量。
+- **拓扑视图（拖动实时写回 EVE）**：节点、链路（含隐藏点对点链路与可见共享网络）、接口标签、链路样式；滚轮缩放、拖动画布平移、适应画布、接口标签开关；每 3 秒刷新运行状态并显示状态徽标。**节点与可见网络可以直接拖动**：松手即通过 EVE 网页端同款接口写回实验文件；写回失败会弹出错误并自动回滚坐标、重新读取 EVE。写回后点击「刷新」或重启应用仍是新位置；旧的本地布局缓存（`eve-desktop.layouts.v1`）已废弃并自动清理。单击节点选中，双击已运行节点打开控制台。
+- **拓扑锁定**：工具栏「锁定 / 已锁定」按钮可锁定当前实验的拓扑，锁定后拖动节点与网络不生效（仍可选中、双击打开控制台、缩放与平移画布）；锁定状态按实验路径保存在本机 Local Storage。「接口标签」配色区分类型：Serial 接口为紫色、POS 接口为橙色、其余接口保持链路原色，图例同步标注。
+- **逻辑拓扑（本地导入，秒开）**：画布左上角切换 `拓扑 / 逻辑拓扑`。逻辑拓扑图片**按实验保存在本机**（`userData/logical-topology/`），不再每次从 EVE 拉取：
+  - 「导入图片」：从本机选择一张或多张图片（png / jpg / jpeg / webp / gif / bmp / svg / avif），按实验归档、顶部标签切换、缩放 / 拖动平移 / 适应窗口、可移除当前图片。
+  - 「从 EVE 导入」：把 EVE 实验里已保存的逻辑拓扑图（`/pictures`，含 `<area>` 热点映射）**一次性**拉取并缓存到本机，之后切换图片和重开应用都直接读本地；导入时可看到进度提示。带热点映射的图片上，热点可点击选中节点并在节点运行时打开控制台。EVE 的 6 张图首次导入实测约 18 秒，之后切换为本地读取。
+- **多预配（启动配置集）**：读取实验的 `/configsets`，实验头部显示当前预配（未配置 / 默认配置 / 配置集名称 / 混合预配）并支持切换全部节点的启动预配；检查器显示选中节点的启动预配。
+  - 切换时**逐台串行** `PUT /labs/{lab}/nodes/{id}`（EVE 每次 PUT 都会读改写整份 `.unl`，并发写入会互相覆盖导致「部分节点未生效」），切换中按钮显示「切换中…」，完成后强制重取节点列表校验，未生效的节点再补写一次。
+  - 只修改「下次启动加载的预配」，**不会删除节点当前已保存的配置**；已运行节点需停止、擦除配置后再启动才会加载新预配。
+- **节点检查器**：模板、类型、资源、接口数、控制台类型、启动预配等（不再展示镜像文件名）；单节点与批量的 **启动 / 停止 / 擦除配置 / 导出配置**。
+- **实验说明**：EVE 自动写入的 `Image information：` 镜像列表不再显示；其他自定义实验说明仍显示在标题下方。
+- **擦除配置（Wipe）语义**：即 EVE 的 Wipe Node —— 停止节点并清除节点上已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），**不会修改实验的预配（配置集）**；下次启动时若节点设置了启动预配则重新按预配加载，否则从镜像初始状态启动。操作前有二次确认并明确说明。
+- **控制台**：底部多标签 Telnet 终端（xterm.js），检查器只保留一个「打开控制台」入口，单击节点选中、双击或点按钮打开，支持重连、拖动调整高度。**底栏控制台是覆盖在内容之上的浮层**：展开 / 收起 / 调整高度不会改变拓扑画布尺寸，也不会触发画布重新适配视角（可随时收起或弹出为独立窗口查看完整画布）。
+- **终端语法高亮（网络工程师风格）**：自动识别或手动指定 **Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS**，对配置与命令输出着色：提示符（主机名 / 模式）、配置关键字、接口名（GigabitEthernet / Vlanif / Eth-Trunk / ge- / xe- / s / pos 等）、IPv4 / IPv6 与掩码、MAC 地址、数字（VLAN / AS / 开销）、`description` 文本、`!` / `#` 注释、`no` / `undo` / `shutdown`、错误信息、`up/down` 等状态词。识别依据节点镜像名提示 + 实际输出中的提示符与命令特征；可在外观面板切换为指定厂商或关闭。
+- **窗口控制台（多标签）**：底部控制台右上角「弹出为独立窗口」会把节点加入同一个无边框深色独立窗口的标签栏；**按住标题栏 / 标签栏空白处可拖动窗口**（标签与按钮不拦截拖动），标题栏上可「停靠回主窗口底栏」，把当前标签送回底部控制台继续使用。窗口内可多标签切换、关闭单个标签、重连、最小化/关闭；同一节点已打开时聚焦已有标签，不重复开；关闭最后一个标签时窗口自动关闭。
+- **控制台模式**（随连接配置保存，**只在登录页选择**；顶栏与外观面板不再提供切换）：
+  - **Direct Console**：直接连接节点 `telnet://host:port`（默认，适用于自托管 EVE）。
+  - **HTML5 Console**：通过 `POST /api/labs/{lab}/nodes/{id}/console/ticket` 申请一次性票据，再连接 EVE `/console-ws?ticket=…`（`sat>0` 走 `/sat/{sat}/console-ws`），按 EVE 7.4 的二进制帧协议解析并回应 Telnet 协商；适用于只开放网页 H5 终端的服务器。当前仅支持 Telnet 节点，VNC/RDP 节点仍请使用外部客户端。
+- **外观与字体**：顶栏画笔按钮打开「外观与字体」，即时生效并保存在本机（不包含控制台模式）：
+  - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
+  - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
+  - 终端语法高亮：自动识别（默认）/ Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS / 关闭；切换后对后续输出立即生效。
+- **应用内抓包（capture-agent 1.4.1）**：在检查器或画布工具栏点「抓包」打开抓包工作区（不依赖 RDP 抓包窗口）：
+  - 选择运行中的节点与接口 → 开始抓包：桌面端通过 EVE 登录 Cookie 调用 EVE 主机上的 `capture-agent`（`/api/capture-web/`），由它在节点接口对应的 tap 上运行 `tcpdump`；实时推送**完整报文**（每包线上字节，不再截断预览）。
+  - **BPF 抓包过滤器**：开始抓包前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；抓包期间锁定不可改。
+  - **实时包列表**（虚拟滚动，最多保留最近 5000 条）与**实时速率**（`pkt/s` 与 `KB/s`）；支持暂停显示（抓包继续）、清空、跟随最新、停止抓包。
+  - **Wireshark 风格显示过滤器**（实时筛选，可随时修改）：支持 `and / or / not`、`&& / || / !`、括号、`== != > < >= <= = ~ contains`，字段如 `tcp.port`、`tcp.dstport`、`ip.addr / ip.src / ip.dst`、`ipv6.addr`、`tcp.flags.syn`、`frame.len`、`vlan.id`、`arp.opcode`、`icmp.type`、`icmpv6.type`、`stp.root_id`、`lldp.system_name`、`dns.qry.name / dns.qry.type / dns.a / dns.cname`、`dhcp.option.dhcp / dhcp.option.hostname`、`http.request.method / http.request.uri / http.host / http.response.code`、`tls.handshake.type / tls.handshake.extensions_server_name` 等；协议关键字 `tcp/udp/icmp/icmpv6/arp/ip/ipv6/vlan/stp/rstp/mstp/pvst/dns/http/tls/dhcp/lldp/lacp/cdp/ospf/bgp/vrrp/gre/esp/ah/igmp/sctp/ntp/snmp/tftp/radius`；另有协议快捷筛选（全部 / TCP / UDP / ICMP / ARP / DNS / HTTP / TLS / IPv6）。语法错误时输入框标红并提示，不会误筛。
+  - **深层协议树 + Hex 高亮**：选中报文在下方查看可折叠的分层协议树（每层字段、摘要、偏移）与十六进制 / ASCII；**点击任意带偏移的字段会在 Hex 中高亮对应字节**并滚动到可见位置，右上角显示所选字段内容，支持「复制 Hex」。
+    - 二层：Ethernet II、IEEE 802.3 + LLC/SNAP、802.1Q / QinQ（PCP/DEI/VID）、ARP、**STP / RSTP / MSTP / PVST+ BPDU**（根桥/桥 ID/端口/开销/标志与角色/定时器/剩余跳数/MST 区域名称与摘要；PVST+ 含 VLAN）、LLDP、LACP、CDP/VTP/DTP/PAgP/UDLD（摘要，CDP 展开常用 TLV）。
+    - 三层：IPv4（首部选项、DF/MF、分片偏移；分片报文不再解析四层）、IPv6（逐跳/路由/目的选项/分片/AH/ESP 扩展头）、ICMP、ICMPv6（NS/NA 目标地址与链路层选项、RA 前缀信息、MTU 等）。
+    - 四层：TCP（端口/序号/确认号/标志/窗口/校验和/URG 指针，选项 MSS / 窗口扩大 WS / SACK Permitted / SACK 块 / 时间戳 TS）、UDP；SCTP（摘要）。
+    - 应用层：**DNS**（问题与 A/AAAA/CNAME/MX/PTR/TXT/SRV/NS/SOA/HTTPS/SVCB 记录，支持名称压缩指针）、**DHCP**（BOOTP 字段与常用 Option）、**HTTP**（单 TCP 段内的请求/响应行 + 头 + 正文长度）、**TLS**（记录层 + 握手类型/版本/密码套件/ALPN/**SNI**；单段解析）；BGP / OSPF / GRE / ESP / AH / VRRP / IGMP、NTP / TFTP / SNMP / RADIUS 只做摘要识别。
+    - 不做校验和验证；不做跨段 / TCP 重组后的协议解析。
+  - **追踪流（Follow Stream）**：选中 TCP 或 UDP 报文后点「追踪流」，按五元组汇总当前已捕获报文；TCP 按序号重组（去除重传、处理乱序、空洞显示「缺少 N 字节」），UDP 按捕获顺序拼接；两个方向分栏显示，支持 ASCII 文本 / 十六进制切换、点击片段定位报文、刷新重组与复制文本；每方向最多 256 KB，界面最多渲染 128 KB。
+  - **报文重放**：选中报文在详情栏点「重放」，选择目标接口（运行中节点的接口，默认抓包接口）后把原始帧（源/目的 MAC、IP、载荷保持原样）通过 AF_PACKET 注入该接口对应的 tap；结果提示字节数与 tap 名。
+  - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；保留「改用 EVE 内置抓包（RDP）」兜底按钮。
+- **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情、底栏与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
+- **不做的**：不新建/删除节点与网络、不修改连线与节点配置，不修改 EVE 里的逻辑拓扑图片与热点（只写回节点/可见网络坐标）。
+
+## 安装与升级（Windows exe 安装版）
+
+- **系统要求**：Windows 10/11 x64；能访问 EVE-NG Pro / CE 的 HTTP/HTTPS API（网络实验推荐 EVE-NG Pro 7.4）；无需另装 Node.js 或浏览器。
+- **全新安装**：从 [Releases](https://github.com/NarakuEric/EVE-NG-Desktop/releases) 下载 `EVE-NG Desktop Setup <version>.exe`，双击按向导安装（可更改安装目录、创建桌面快捷方式）。
+- **覆盖升级**：直接运行新版本安装包，或打开应用顶栏「更新中心」自动下载并校验升级。安装向导会自动读取已安装版本，明确提示「全新安装 / 同版本重装 / 升级到 vX / 已安装版本较新」，并说明 `%APPDATA%\eve-ng-desktop` 下的本地数据会保留。
+- **安装包校验**：Releases 同时提供 `latest.json`（版本、文件大小、SHA512、更新说明与 Ed25519 签名）与 exe 安装包；应用只信任内置公钥验签通过且 SHA512 匹配的安装包。
+- **更换图标 / 重新构建**：`npm run icon` 重新生成 `build/icon.ico` 与 `build/icon.png`；`npm run release` 完成类型检查、构建、NSIS 打包与清单签名。
+
+## 应用内抓包：capture-agent（EVE 主机端）
+
+应用内抓包需要 EVE 主机上运行一个轻量服务 `capture-agent`（源码与安装脚本在本仓库 `agent/` 目录，纯 Python 3 标准库 + 系统 `tcpdump`，无第三方依赖）。部署方式（root）：
+
+```bash
+# 把本仓库 agent/ 目录上传到 EVE 主机，例如 /tmp/eve-desktop-agent/
+bash /tmp/eve-desktop-agent/install.sh              # 安装并启动服务 + 配置 Apache 反代
+bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配置
+```
+
+安装脚本会做四件事：
+1. 安装 `/usr/local/bin/eve-capture-agent` 与 systemd 服务 `eve-capture-agent.service`（只监听 `127.0.0.1:8898`，root 身份运行 `tcpdump`）；
+2. 安装 Apache 反代片段 `/etc/apache2/conf-available/capture-web.conf`：`/api/capture-web/` → `http://127.0.0.1:8898/`、`/api/capture-web/ws/` → `ws://127.0.0.1:8898/ws/`（WebSocket 长连接）；
+3. 在 `eveng-ssl.conf` 的 `<VirtualHost _default_:443>` 中加一行 `IncludeOptional`（修改前自动备份到 `/root/eveng-ssl.conf.bak.*`），`apache2ctl configtest` 后 reload；
+4. 重启 `eve-capture-agent.service` 并确认监听端口。
+
+要点：
+- **鉴权**：agent 校验每个请求 / WebSocket 的 EVE 登录 Cookie（转发到本机 `https://127.0.0.1/api/auth` 验证，带 25 秒缓存），未登录一律 401；桌面端复用登录后的会话 Cookie，不需要再输入 SSH / root。
+- **tap 映射**：agent 扫描 `/proc` 中运行中的 EVE wrapper 进程（`iol_wrapper` / `qemu_wrapper` / `docker_wrapper` / `dynamips_wrapper` / `vpcs_wrapper`），通过工作目录 `/opt/unetlab/tmp/<tenant>/<lab UUID>/<node>` 与参数定位节点，再按本机 7.4 实测规则得到 tap 名：`vun` + 3 位 lab 编号 + 4 位 tenant + 3 位节点 id + 2 位接口 id 十六进制（QEMU 直接读取启动参数里的 `ifname=vun...`；VPCS 读取 `-d vun...ff`）。节点未运行或接口不存在时返回明确错误。
+- **协议（1.4.1）**：`GET /v1/health`（含 `features` 能力标记）、`POST /v1/capture`（支持 `filter` BPF 表达式，先用 `tcpdump -d` 校验）、`DELETE /v1/capture/{id}`、`GET /v1/capture/{id}/pcap`、`GET /v1/taps?labId=...`、`GET /ws/capture/{id}`（WebSocket 推送 `start / packets / end`，`LIVE_SNAPLEN=0` 推送完整报文）、`POST /v1/capture/{id}/replay` body `{ data(base64), nodeId?, ifaceId? }`（把原始帧通过 AF_PACKET 注入目标接口 tap，缺省为会话 tap）；pcap 文件保存在 EVE 主机 `/var/tmp/eve-capture-agent/`，停止后保留 15 分钟供导出。
+- **实时转发**：agent 每 60ms / 最多 120 包批量推包；桌面主进程（`src/main/capture-stream.ts`）再做 60ms 聚合后发给渲染层，避免逐包 IPC 卡顿。
+
+## 快速开始
+
+```bash
+npm install
+npm run dev        # 开发模式（electron-vite dev）
+npm run typecheck  # vue-tsc + tsc
+npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、控制台语法高亮、更新验签/下载校验等 61 项
+npm run build      # 类型检查 + 构建到 out/
+npm run preview    # 以构建产物启动
+npm run release    # 构建 Windows NSIS 安装版 + 生成并签名 updates/latest.json
+npm run publish:github  # 上传安装包与 latest.json 到 GitHub Release
+```
+
+API 客户端在登录时使用 `proxy: false` 直连填写的服务器地址，避免系统/终端里的 `HTTP_PROXY` 环境变量接管局域网 EVE 请求。
+
+## 冒烟测试（可选，需要可用的 EVE 服务器）
+
+`scripts/` 下的脚本用 Playwright 驱动构建后的应用完成真实界面验证，截图输出到 `logs/`（已被 `.gitignore` 忽略）：
+
+```bash
+EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke.mjs [实验路径]
+```
+
+- `scripts/smoke.mjs`：登录、进入工作区与首页；带实验路径时验证拓扑渲染、节点点击与检查器联动。`EVE_SMOKE_CONSOLE=1` 打开底栏控制台；`EVE_SMOKE_ACTIONS=1` 仅用于**一次性测试实验**，验证全部启动→控制台→全部停止→导出→擦除。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v2.mjs <实验路径> <本地图片路径>`：只读验证（不在真实实验上拖动）：登录页 Direct Console / HTML5 Console 文案、顶栏无模式 chip、`拓扑 / 逻辑拓扑` 双视图、侧边栏双向收起展开、检查器无镜像行与擦除文案、外观面板无控制台模式与 4 套主题 / 字体 / 字号 / 终端高亮切换、深色主题下内核联动、逻辑拓扑本地导入 / 重进本地读取 / 移除（拦截主进程文件对话框）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-drag-writeback.mjs <一次性临时实验路径>`：在临时实验上拖动节点与可见网络，直接查询 EVE API 确认坐标已写回，并点击「刷新」重新读取后仍保持（证明已写入 EVE 而非本地缓存）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v4.mjs <含 Image information 描述与 Serial/POS 标签的临时实验路径>`：验证全部按钮为 Element Plus、Image information 与写回提示条已隐藏、Serial/POS 接口配色、拓扑锁定持久化、底栏浮层不改变画布尺寸、终端语法高亮、独立窗口拖动区域、逻辑拓扑按钮。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-console-preset.mjs <已启动 VPCS 的临时实验路径>`：验证检查器→底栏控制台、底栏弹出为独立窗口、独立窗口「停靠回主窗口底栏」恢复连接，以及预配切换全过程（不出现“混合预配”，结束后标签与刷新后一致）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-pictures.mjs <含 EVE 逻辑拓扑图的实验路径>`：验证「从 EVE 导入」把多张逻辑拓扑图（含热点映射）缓存到本地，点击热点选中节点、切换图片直接本地读取。
+- `EVE_CONSOLE_MODE=direct|h5-only EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-multitab.mjs <临时实验路径>`：在 Direct Console / HTML5 Console 两种模式下验证底栏控制台输出、独立窗口多标签复用、标签切换 / 关闭、最后一个标签关闭后自动关窗与重新打开。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture.mjs <带运行中 VPCS 的临时实验路径>`：基础抓包流程回归：检测 capture-agent、开始抓包、通过 VPCS 控制台产生 ICMP 流量、实时包列表、`icmp` 显示过滤、协议树 / 十六进制详情、停止抓包与导出 pcap（校验 pcap 文件头）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture-advanced.mjs <两个运行中 VPCS 已互连的临时实验路径>`：抓包 v2 全流程界面验证：BPF=`icmp` 抓包与 BPF 负向检查、显示过滤器、协议树字段点击 Hex 高亮、报文重放（PC2 回复被重新捕获）、导出 pcap、非法 BPF 报错、注入 DNS/HTTP/TLS/UDP 测试帧验证 DNS/HTTP/TLS 深层协议树与 SNI Hex 高亮、追踪 UDP 流（ASCII / 十六进制）。
+- `node scripts/smoke-update.mjs`：不依赖 EVE 服务器，使用本地 mock GitHub API 与已签名的 `updates/latest.json`，以测试版本 0.9.0 验证更新中心发现新版本、签名状态、下载失败提示、本地安装包校验失败提示与关于面板。
+
+## 助手功能清单
+
+`docs/assistant-features.md` 整理了「EVE-NG Pro助手」的 59 项功能、在桌面壳中的可行性评估（已实现 / 容易 / 中等 / 不建议）与推荐优先补充项，供后续按编号挑选。
+
+## 与 EVE-NG Pro 7.4 的兼容性要点（实测）
+
+- 官方文档列出的全量节点接口 `/nodes/start|stop|wipe|export` 在 Pro 7.4 上会返回 `Request not valid (60027)`；EVE 自己的网页端也是逐台调用：
+  - 启动：`GET /labs/{lab}/nodes/{id}/start`
+  - 停止：`GET /labs/{lab}/nodes/{id}/stop/stopmode=3`（缺少 `stopmode=3` 会报 60027）
+  - 擦除（Wipe）：`GET /labs/{lab}/nodes/{id}/wipe`
+  - 导出：`PUT /labs/{lab}/nodes/{id}/export`
+  本应用在「全部操作」时逐台调用并汇总失败项。
+- **预配切换**：`PUT /labs/{lab}/nodes/{id}` body `{ config }`（`0`=未配置、`1`=默认、其余为配置集 id）。必须**串行**调用：并发 PUT 会因 EVE 读改写整份 `.unl` 而互相覆盖，表现为部分节点仍是旧预配（界面“混合预配”）。实测串行单次约 0.65 秒，30 台节点约 20 秒，界面显示「切换中…」。
+- 逻辑拓扑图片接口：`GET /labs/{lab}/pictures`、`GET /labs/{lab}/pictures/{id}`（含 `map` 热点 HTML）；图片二进制实测 `GET /labs/{lab}/pictures/{id}/data`（不带尺寸）返回原图，文档中的 `/data/{w}/{h}` 在该版本返回 Picture not found。桌面端只在「从 EVE 导入」时调用这些接口，之后读取本机缓存。
+- 会话失效时 EVE 可能返回 HTTP 412 且 `status: "unauthorized"`，客户端按 `status` 字段判断，不静默重登（避免把用户在浏览器里的同账号会话顶掉）。
+- 空集合在不同端点下可能是 `[]`、`{}` 或按 id 索引的对象，统一在 `src/shared/normalize.ts` 归一。
+- **节点 / 网络位置写回 EVE（已启用）**：EVE 网页端拖动节点使用未公开接口 `PUT /labs/{lab}/nodes`，body 为 `[{ id, left, top }]`（如 `[{"id":"1","left":700,"top":300}]`）；可见网络用 `PUT /labs/{lab}/networks/{id}` body `{ left, top }`。两者在 Pro 7.4 临时实验上实测返回 201 且坐标生效。与预配切换一样，写回请求在客户端与工作区两级队列中**串行**执行，避免并发 PUT 互相覆盖；先乐观更新本机快照，失败则回滚并重新读取 EVE。助手插件的做法相同（它注入 EVE 页面，借用 EVE 自身拖动的 `PUT /nodes` 请求，并通过主世界桥接更新 EVE Vue 画布状态）。
+- **更新中心（1.0.0，已实现并发布验证）**：主进程 `src/main/update-source.ts` 负责 GitHub Releases / 仓库清单读取、版本比较与 Ed25519 验签；`src/main/update-download.ts` 使用 Chromium `net.fetch`（遵循系统代理）多通道下载并校验 SHA512；`src/main/updater.ts` 通过 NSIS `/S` 静默安装完成覆盖升级，并把临时目录放在应用安装盘避免跨盘符重命名失败。官方更新源 `NarakuEric/EVE-NG-Desktop` 在编译期经 `build-meta.cjs` 注入主进程，公钥位于 `signing/public-key.json`。
+- **应用内抓包（1.4.1，已实现并部署验证）**：官方 API 只提供 EVE 内置抓包（RDP 打开抓包容器的 Wireshark），不返回原始 pcap；本项目在 EVE 主机部署自研 `agent/eve-capture-agent.py`（Python 3 标准库 + `tcpdump`），经 Apache 反代 `/api/capture-web/` 复用 EVE 登录 Cookie 鉴权。实测环境（Ubuntu 24.04、Python 3.12、tcpdump 4.99.4、内核 7.1.1-eve-ksm+）：在临时实验（2 台 VPCS + bridge）上验证 BPF 过滤、完整报文实时推送、深层协议树、追踪流与重放（发往 PC2 tap 后 PC2 回复被重新捕获）。纯客户端抓包（Npcap）只能看到本机↔EVE 流量，抓不到实验内部链路。
+- **控制台语法高亮（0.4 新增）**：在共享模块 `src/shared/term-highlight.ts` 实现流式 ANSI 转换，保留设备原始转义序列（CSI / OSC 可跨数据块拆分）与全部原文，只插入 SGR 颜色；`ConsoleWriter`（`src/renderer/src/utils/console-writer.ts`）对没有换行的半行使用 28ms 刷新避免影响交互提示符。自动识别基于镜像名提示与文本特征评分（提示符、display/show、sysname、ge-/xe- 接口等），支持在设置中手动指定厂商，避免主机名自定义导致误判。
+
+## 目录结构
+
+```text
+EVE-NG Desktop/
+├─ src/
+│  ├─ main/                主进程：EveClient、profile 加密存储、IPC、Telnet 代理、topology-store、capture-stream（应用内抓包 WS 聚合）
+│  ├─ preload/             contextBridge 暴露 window.eve
+│  ├─ shared/              类型、数据归一化、API→UNL XML 合成器、热点解析、H5 帧协议、packet-core / packet-app / packet / packet-filter（深度解析与显示过滤）、follow（追踪流重组）、term-highlight（控制台厂商语法高亮）
+│  └─ renderer/
+│     ├─ public/topology-kernel/   UNL 渲染内核 + kernel.html/css + bridge.js（拖动、主题桥接）
+│     └─ src/              Vue 页面、组件（含 CaptureDialog / PacketDetailPane / FollowStreamPane）、Pinia stores、utils（console-writer）、SCSS 主题变量
+├─ agent/                  EVE 主机端 capture-agent（Python 零依赖）+ install.sh + Apache 配置 + systemd unit
+├─ build/                  NSIS 安装器脚本 installer.nsh 与生成的 icon.ico / icon.png
+├─ signing/                更新清单验签公钥 public-key.json（私钥保存在仓库外）
+├─ updates/                更新清单 latest.json（发布时上传 GitHub Release 并提交 main）
+├─ tests/                  vitest 单元测试（含更新验签 / 下载校验）
+├─ scripts/                release / sign-manifest / publish-github / gen-icon 与 Playwright 冒烟测试
+└─ logs/                   冒烟测试截图（不入库）
+```
+
+## 已知限制
+
+- 仅支持内嵌 Telnet 控制台（底部标签坞 + 多标签独立窗口，Direct Console 与 HTML5 Console 两种模式）；VNC / RDP 节点请用外部客户端。
+- 逻辑拓扑为本机图片库：本机导入的图片没有 EVE 的 `<area>` 热点映射（仅「从 EVE 导入」的图片保留热点；热点支持 circle / rect / poly，`{{NODE<id>}}` 映射节点）。本机图片保存在 Electron userData 目录，清理应用数据或换机器会丢失。
+- 拖动节点/网络依赖 EVE 网页端未公开的写位置接口（Pro 7.4 实测可用）；若账号只有只读权限或接口在其它版本变化，写回会失败并弹出错误提示、自动回滚；可点击拓扑工具栏「锁定」避免误拖。EVE 网页端不会自动推送位置变化，需要在浏览器里刷新实验。
+- 外观（主题 / 字体 / 字号）保存在本机 Local Storage；界面字体依赖系统已安装对应字体，缺失时按 CSS 回退。
+- 应用内抓包需要先在 EVE 主机安装 `capture-agent`（`agent/install.sh`，安装包内 `resources/agent/` 也随附）；未安装时界面会提示未连接并保留「改用 EVE 内置抓包（RDP）」兜底。
+- 更新中心需要能访问 GitHub（`api.github.com` / `github.com` / `raw.githubusercontent.com`）；受限网络可手动打开官方 Release 页面下载 exe 后，用「选择本地安装包」按官方 SHA512 校验升级；清单签名验证失败时不会自动安装。当前仅发布 Windows x64 exe 安装版，不提供便携版或 Web 版。
+- 更新清单 Ed25519 私钥保存在维护者本机 `~/eve-ng-desktop-signing/`，不随仓库分发；更换密钥需同步更新 `signing/public-key.json` 并重新发布客户端，否则旧版本不会信任新清单。
+- 应用内抓包的深层解析与显示过滤：解析以**单个报文 / 单个 TCP 段**为单位，不验证校验和，不做 IP 分片重组与 TCP 跨段重组后的协议解析；HTTP / TLS 只解析单个 TCP 段内的请求/响应或握手；CDP/DTP/VTP/PAgP/UDLD、LLDP/LACP、GRE/ESP/AH/OSPF/VRRP/IGMP/SCTP、NTP/SNMP/TFTP/RADIUS 等为摘要级别。显示过滤器是 Wireshark 风格子集（支持字段见上文，未知字段返回不匹配；不支持完整 BPF 表达式与任意偏移匹配）；BPF 抓包过滤器交给 tcpdump 编译。
+- 追踪流基于桌面端当前保留的最近 5000 条已捕获报文重组（更早的报文需导出 pcap 用 Wireshark 查看）；每方向上限 256 KB，界面最多渲染 128 KB；不解析 TLS 加密内容与 HTTP 正文语义，仅展示应用层载荷的 ASCII / Hex。
+- 报文重放为完整原始帧原样注入所选接口（不修改字段、不批量/定时重放）；重放请求发往节点接口时，节点是否响应取决于报文内容本身。
+- 应用内抓包依赖 capture-agent **1.4.1 及以上**（`install.sh` 可重复执行以升级）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
+- 控制台语法高亮是终端显示层着色：按厂商关键字/正则高亮，不做完整 CLI 语法解析；更改高亮模式 / 厂商只影响之后写入的终端输出（历史回滚区不重新着色）；自动识别在自定义主机名或混合厂商输出时可能需手动指定。
+- 底栏控制台为覆盖浮层，会遮住其下方的一小块拓扑画布（不影响画布本身的尺寸与缩放位置）；可拖动上边缘调低高度、收起或弹出为独立窗口。
+- 拓扑锁定按实验路径保存在本机 Local Storage，只阻止本应用拖动写回，不会锁定 EVE 网页端或阻止其他客户端修改实验。
+- 在线拓扑由 `/nodes`、`/networks`、`/topology` 合成；画布对象（textobject / lineobject）与图片对象（pictures 对象层）暂不渲染。
+- 新建实验、放置节点与连线仍需在 EVE 网页端完成。
+- 默认目录为 `/EVE-NG_Lab_Desktop`，可在左侧手动浏览其他目录。
+
+## 维护与发布流程
+
+1. 更新 `CHANGELOG.md` 与 `package.json` 版本号（或通过 `EVE_DESKTOP_VERSION=1.0.1 npm run release` 指定）。
+2. `npm run release`：类型检查 → 构建 → `electron-builder --win` 生成 `dist/EVE-NG Desktop Setup <version>.exe` → 写入并签名 `updates/latest.json`。
+3. 提交源码并 push 到 `NarakuEric/EVE-NG-Desktop`（`updates/latest.json` 与 `signing/public-key.json` 需随仓库提交）。
+4. `npm run publish:github`：读取 `~/eve-ng-desktop-signing/github-token.txt`（或 `GITHUB_TOKEN`），创建草稿 Release → 上传 Setup exe 与 `latest.json` → 发布并回读校验资产大小与 digest。
+5. 已发布客户端会在下次启动静默检查（或手动打开更新中心）发现新版本并升级。
+
+## 许可
+
+CC BY-NC-SA 4.0，禁止商用。本项目非 EVE-NG 官方项目，与 EVE-NG 官方无隶属关系。

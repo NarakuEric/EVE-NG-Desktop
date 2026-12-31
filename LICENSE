@@ -1,0 +1,39 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+
+Copyright (c) 2026 NarakuEric
+
+Portions of this project are adapted from EVE-NG Lab Exam
+(Copyright (c) 2026 Caigou, https://www.emulatedlab.com/forum.php,
+https://github.com/NarakuEric/EVE-NG-Lab-Exam), licensed under CC BY-NC-SA 4.0.
+See NOTICE and THIRD-PARTY-NOTICES.md for the individual attributions and the
+list of changes.
+
+EVE-NG Desktop 采用「知识共享 署名-非商业性使用-相同方式共享 4.0 国际」
+（CC BY-NC-SA 4.0）许可协议。本许可仅适用于本项目自身及本项目依法可授权的
+部分；第三方组件（如随包内置的 UNL 拓扑渲染内核、jsPlumb、字体、图标、
+npm 依赖等）仍受其各自许可与权利人约束，详见 THIRD-PARTY-NOTICES.md。
+
+完整法律文本（以英文版为准）：
+  https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+中文版许可摘要（便于阅读，不替代法律文本）：
+  https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans
+
+你可以在下列条件下共享（复制、分发）与演绎（修改、二次创作）本软件：
+
+1. 署名（BY）：必须保留原作者（包括 EVE-NG Lab Exam 原作者 Caigou）的
+   署名、版权声明、NOTICE 与许可标识，注明是否对原作做过修改，并提供
+   许可文本链接；不得暗示原作者或 EVE-NG 官方为你或你的使用方式背书。
+2. 非商业性使用（NC）：不得以商业目的、或主要以获取商业利益 / 金钱报酬
+   为目的使用本软件。是否属于商业用途以 CC BY-NC-SA 4.0 法律文本第 1 条
+   "NonCommercial" 的定义为准。
+3. 相同方式共享（SA）：若修改本软件或基于本软件创作派生作品，须以同一
+   许可（CC BY-NC-SA 4.0 或其官方后续 / 兼容版本）分发你的贡献。
+4. 不得附加限制：不得对他人行使本许可所授权利附加法律或技术上的额外限制。
+
+其他声明：
+- 本软件按「现状」提供，不附带任何明示或默示担保，详见法律文本第 5 条。
+- 本许可不授予专利或商标权利；"EVE-NG" 等名称与标识为其各自权利人所有，
+  本项目为非官方项目，与 EVE-NG 官方无隶属关系。
+- 非官方 fork / 二次分发 / 改名版本不得声称为官方发布版。
+- 如需商业使用授权，请联系各权利人另行取得书面许可。

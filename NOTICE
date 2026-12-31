@@ -1,0 +1,35 @@
+EVE-NG Desktop
+Copyright (c) 2026 NarakuEric
+许可协议：CC BY-NC-SA 4.0（见 LICENSE）· 禁止商用
+
+EVE-NG Desktop 是一个非官方的 EVE-NG 实验桌面工作台，基于 EVE-NG 公开的
+HTTP API 实现：浏览实验库、查看拓扑并把拖动后的节点/网络位置写回 EVE、
+节点启停 / 擦除（Wipe） / 导出配置、多标签内嵌控制台与厂商语法高亮、
+应用内抓包（capture-agent）、本地逻辑拓扑图片库，以及基于 GitHub Releases
+的关于与更新中心。新建实验、放置节点与连线请继续在 EVE-NG 网页端完成。
+
+本项目与 EVE-NG 官方（EVE-NG Ltd. / EmulatedLab 等）无隶属关系，未获其
+任何形式的官方认可或背书；"EVE-NG" 等名称与商标归其各自权利人所有。
+
+署名的借鉴与改编来源：
+- EVE-NG Lab Exam（Copyright (c) 2026 Caigou，CC BY-NC-SA 4.0）
+  官方仓库：https://github.com/NarakuEric/EVE-NG-Lab-Exam
+  作者主页：https://www.emulatedlab.com/forum.php
+  本项目借鉴了其主进程 EVE 客户端（Cookie 会话、自签证书处理）、Telnet
+  IAC 剥离思路、EVE-NG Pro 7.4 节点操作接口实测结论，以及关于/更新中心的
+  Ed25519 签名更新清单与 GitHub Releases 升级方案，并在此基础上用
+  Vue 3 + Element Plus 重写了界面、拓扑合成、控制台标签坞与抓包模块。
+  具体改动说明见 THIRD-PARTY-NOTICES.md。
+
+官方仓库：https://github.com/NarakuEric/EVE-NG-Desktop
+
+随包内置的第三方资源：
+- UNL-topology 工作台（用户提供的 zip 包）中的渲染内核与图标、字体、
+  jsPlumb 构建，见 src/renderer/public/topology-kernel/ 与
+  THIRD-PARTY-NOTICES.md。
+
+本项目免费公开源码，仅限非商业性使用：允许为个人学习、教学、研究等非商业
+目的复制、修改与分发，但必须保留上述版权声明、本 NOTICE、许可标识与许可
+文本，注明改动，并以相同许可（CC BY-NC-SA 4.0）共享派生作品。以下行为
+不在授权范围内：任何商业目的的使用；删除或隐匿原作者署名；声称为官方发布
+版或代表原作者 / EVE-NG 官方发布。

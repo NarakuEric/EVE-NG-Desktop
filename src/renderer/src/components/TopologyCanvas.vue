@@ -1,0 +1,629 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Aim, FullScreen, Lock, PriceTag, Unlock } from '@element-plus/icons-vue'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { useConsoleStore } from '@/stores/consoles'
+import { useLayoutStore, type ViewMode } from '@/stores/layout'
+import { useUiStore } from '@/stores/ui'
+import { useAppearanceStore } from '@/stores/appearance'
+import { errorMessage } from '@/api'
+import { buildUnlXml } from '@shared/unl'
+import { detectVendorFromImage } from '@shared/term-highlight'
+import LogicalTopologyView from './LogicalTopologyView.vue'
+
+const workspace = useWorkspaceStore()
+const consoles = useConsoleStore()
+const layout = useLayoutStore()
+const ui = useUiStore()
+const appearance = useAppearanceStore()
+
+const iframe = ref<HTMLIFrameElement | null>(null)
+const kernelReady = ref(false)
+const loading = ref(false)
+const renderError = ref('')
+const showLabels = ref(true)
+/** 拓扑锁定状态：按实验路径保存在 localStorage，锁定后禁止拖动节点与网络 */
+const LOCK_KEY = 'eve-desktop.topologyLocks.v1'
+const locked = ref(false)
+let lastPositionError = ''
+
+function readLocks(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(LOCK_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveLock(path: string, value: boolean): void {
+  if (!path) return
+  const map = readLocks()
+  if (value) map[path] = true
+  else delete map[path]
+  try {
+    localStorage.setItem(LOCK_KEY, JSON.stringify(map))
+  } catch {
+    /* 存储不可用时仅本次会话生效 */
+  }
+}
+
+function postLayoutEdit(): void {
+  post({ type: 'layout-edit', enabled: !locked.value })
+}
+
+function toggleLock(): void {
+  locked.value = !locked.value
+  saveLock(workspace.labPath, locked.value)
+  postLayoutEdit()
+}
+
+let attemptedVersion = -1
+
+const snapshot = computed(() => workspace.snapshot)
+const nodes = computed(() => snapshot.value?.nodes ?? [])
+const hasNodes = computed(() => nodes.value.length > 0)
+
+const xml = computed(() => {
+  const snap = snapshot.value
+  if (!snap) return ''
+  // 坐标直接来自 EVE 快照：拖动结束后由 workspace.moveNode / moveNetwork 写回 EVE 并更新快照
+  return buildUnlXml(snap.nodes, snap.networks, snap.topology, snap.meta)
+})
+
+const statusMap = computed<Record<string, number>>(() => {
+  const map: Record<string, number> = {}
+  for (const node of nodes.value) map[String(node.id)] = node.status
+  return map
+})
+
+const statusKey = computed(() => nodes.value.map((node) => `${node.id}:${node.status}`).join('|'))
+
+function post(message: Record<string, unknown>): void {
+  iframe.value?.contentWindow?.postMessage({ source: 'eve-shell', ...message }, '*')
+}
+
+function postTheme(): void {
+  const styles = getComputedStyle(document.documentElement)
+  const read = (name: string, fallback: string): string => styles.getPropertyValue(name).trim() || fallback
+  post({
+    type: 'theme',
+    bg: read('--canvas-bg', '#f7f9fc'),
+    dot: read('--canvas-dot', '#d9e0ec'),
+    dark: appearance.isDark,
+    text: read('--text', '#152033'),
+    text2: read('--text-2', '#5a6a80')
+  })
+}
+
+function sendLoad(force = false): void {
+  if (!kernelReady.value || !hasNodes.value || !snapshot.value) return
+  if (!force && attemptedVersion === workspace.structureVersion) return
+  attemptedVersion = workspace.structureVersion
+  renderError.value = ''
+  loading.value = true
+  post({ type: 'load', xml: xml.value, statuses: statusMap.value })
+}
+
+function onIframeLoad(): void {
+  kernelReady.value = true
+  postTheme()
+  sendLoad()
+}
+
+function onMessage(event: MessageEvent): void {
+  if (event.source !== iframe.value?.contentWindow) return
+  const data = event.data as {
+    source?: string
+    type?: string
+    id?: number
+    left?: number
+    top?: number
+    message?: string
+  } | null
+  if (!data || data.source !== 'eve-topology') return
+  switch (data.type) {
+    case 'ready':
+      kernelReady.value = true
+      postTheme()
+      sendLoad()
+      break
+    case 'loaded':
+      loading.value = false
+      renderError.value = ''
+      post({ type: 'select', id: workspace.selectedNodeId })
+      post({ type: 'labels', visible: showLabels.value })
+      postLayoutEdit()
+      postTheme()
+      break
+    case 'error':
+      loading.value = false
+      renderError.value = data.message || '拓扑渲染失败'
+      break
+    case 'node-click':
+      if (typeof data.id === 'number') workspace.selectNode(data.id)
+      break
+    case 'node-dblclick':
+      if (typeof data.id === 'number') {
+        workspace.selectNode(data.id)
+        void openConsole(data.id)
+      }
+      break
+    case 'node-moved':
+      if (
+        !locked.value &&
+        typeof data.id === 'number' &&
+        typeof data.left === 'number' &&
+        typeof data.top === 'number'
+      ) {
+        void workspace.moveNode(data.id, data.left, data.top)
+      }
+      break
+    case 'network-moved':
+      if (
+        !locked.value &&
+        typeof data.id === 'number' &&
+        typeof data.left === 'number' &&
+        typeof data.top === 'number'
+      ) {
+        void workspace.moveNetwork(data.id, data.left, data.top)
+      }
+      break
+  }
+}
+
+function fit(): void {
+  post({ type: 'fit' })
+}
+
+function setMode(mode: ViewMode): void {
+  if (layout.mode === mode) return
+  layout.setMode(mode)
+  if (mode === 'topology') window.setTimeout(() => fit(), 120)
+}
+
+function openCapture(): void {
+  ui.openCapture(workspace.selectedNodeId)
+}
+
+async function openConsole(nodeId: number): Promise<void> {
+  const node = nodes.value.find((item) => item.id === nodeId)
+  if (!node) return
+  if (node.status !== 2) {
+    ElMessage.info(`${node.name} 尚未运行，启动后再打开控制台`)
+    return
+  }
+  if (node.console !== 'telnet') {
+    ElMessage.warning(`${node.name} 使用 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`)
+    return
+  }
+  try {
+    await consoles.open({
+      id: node.id,
+      name: node.name,
+      url: node.url || '',
+      path: workspace.labPath,
+      vendorHint: detectVendorFromImage(node.image, node.template) ?? undefined
+    })
+  } catch (err) {
+    ElMessage.error(errorMessage(err))
+  }
+}
+
+watch(
+  () => workspace.structureVersion,
+  () => {
+    renderError.value = ''
+    sendLoad()
+  }
+)
+
+watch(
+  () => workspace.labPath,
+  (path) => {
+    attemptedVersion = -1
+    loading.value = false
+    renderError.value = ''
+    locked.value = Boolean(readLocks()[path])
+    lastPositionError = ''
+    if (kernelReady.value) postLayoutEdit()
+  },
+  { immediate: true }
+)
+
+watch(
+  () => workspace.positionStatus,
+  () => {
+    if (workspace.positionStatus === 'error') {
+      if (workspace.positionMessage && workspace.positionMessage !== lastPositionError) {
+        lastPositionError = workspace.positionMessage
+        ElMessage.error(workspace.positionMessage)
+      }
+    } else {
+      lastPositionError = ''
+    }
+  }
+)
+
+watch(statusKey, () => {
+  if (kernelReady.value && hasNodes.value) {
+    post({ type: 'statuses', statuses: statusMap.value })
+  }
+})
+
+watch(
+  () => workspace.selectedNodeId,
+  (id) => {
+    post({ type: 'select', id })
+  }
+)
+
+watch(showLabels, (visible) => {
+  post({ type: 'labels', visible })
+})
+
+watch(
+  () => [appearance.theme, appearance.isDark] as const,
+  () => {
+    // 主题切换后等 CSS 变量生效再同步给画布内核
+    window.setTimeout(() => postTheme(), 30)
+  }
+)
+
+watch(
+  () => layout.mode,
+  (mode) => {
+    // 拓扑视图使用 UNL 内核；逻辑拓扑是独立的本地图片查看器
+    if (mode === 'pictures') return
+    renderError.value = ''
+    window.setTimeout(() => sendLoad(true), 30)
+  }
+)
+
+onMounted(() => {
+  window.addEventListener('message', onMessage)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
+})
+
+defineExpose({ fit })
+</script>
+
+<template>
+  <div class="topology-pane">
+    <iframe
+      v-show="hasNodes && layout.mode !== 'pictures'"
+      ref="iframe"
+      class="kernel-frame"
+      src="./topology-kernel/kernel.html"
+      title="实验拓扑画布"
+      @load="onIframeLoad"
+    ></iframe>
+
+    <div v-if="!hasNodes && layout.mode !== 'pictures'" class="canvas-empty">
+      <span class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="5" cy="6" r="2.2" />
+          <circle cx="19" cy="6" r="2.2" />
+          <circle cx="12" cy="18" r="2.2" />
+          <path d="m7 7 4 9M17 7l-4 9M7.2 6h9.6" stroke-linecap="round" stroke-dasharray="3 3" />
+        </svg>
+      </span>
+      <h3>该实验还没有节点</h3>
+      <p>请在 EVE-NG 网页端为这个实验添加节点与连线，完成后点击上方的「刷新」。</p>
+    </div>
+
+    <div v-if="hasNodes && loading && layout.mode !== 'pictures'" class="canvas-mask">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>正在绘制拓扑…</p>
+    </div>
+
+    <div v-if="hasNodes && renderError && layout.mode !== 'pictures'" class="canvas-mask error">
+      <p>{{ renderError }}</p>
+      <el-button size="small" @click="sendLoad(true)">重新渲染</el-button>
+    </div>
+
+    <div v-if="snapshot" class="view-switch" role="tablist" aria-label="拓扑视图">
+      <el-button
+        class="view-tab"
+        :class="{ active: layout.mode === 'topology' }"
+        role="tab"
+        :aria-selected="layout.mode === 'topology'"
+        title="拓扑画布：拖动节点或网络会直接写回 EVE 实验"
+        @click="setMode('topology')"
+      >
+        拓扑
+      </el-button>
+      <el-button
+        class="view-tab"
+        :class="{ active: layout.mode === 'pictures' }"
+        role="tab"
+        :aria-selected="layout.mode === 'pictures'"
+        title="逻辑拓扑图片（本地导入，可多张切换）"
+        @click="setMode('pictures')"
+      >
+        逻辑拓扑
+      </el-button>
+    </div>
+
+    <div v-if="hasNodes && layout.mode !== 'pictures'" class="canvas-toolbar">
+      <el-button class="tool-btn" :icon="FullScreen" title="适应画布" @click="fit">适应画布</el-button>
+      <el-button
+        class="tool-btn"
+        :class="{ active: showLabels }"
+        :icon="PriceTag"
+        title="显示或隐藏接口标签"
+        @click="showLabels = !showLabels"
+      >
+        接口标签
+      </el-button>
+      <el-button
+        class="tool-btn lock-btn"
+        :class="{ active: locked }"
+        :icon="locked ? Lock : Unlock"
+        :title="locked ? '拓扑已锁定：点击解锁后可拖动节点与网络' : '锁定拓扑：锁定后拖动节点与网络不会生效'"
+        @click="toggleLock"
+      >
+        {{ locked ? '已锁定' : '锁定' }}
+      </el-button>
+      <el-button class="tool-btn" :icon="Aim" title="应用内抓包（capture-agent）" @click="openCapture">抓包</el-button>
+    </div>
+
+    <div v-if="hasNodes && layout.mode !== 'pictures'" class="canvas-legend">
+      <span class="legend-item"><i class="status-dot st-2"></i>运行中</span>
+      <span class="legend-item"><i class="status-dot st-1"></i>启动中</span>
+      <span class="legend-item"><i class="status-dot"></i>已停止</span>
+      <template v-if="showLabels">
+        <span class="legend-item iface-legend serial"><i class="iface-dot"></i>Serial</span>
+        <span class="legend-item iface-legend pos"><i class="iface-dot"></i>POS</span>
+      </template>
+      <span class="legend-hint">
+        {{ locked ? '拓扑已锁定（拖动不生效）· 双击节点打开控制台 · 滚轮缩放' : '拖动节点 / 网络写回 EVE · 双击节点打开控制台 · 滚轮缩放' }}
+      </span>
+    </div>
+
+    <LogicalTopologyView v-if="layout.mode === 'pictures' && snapshot" />
+  </div>
+</template>
+
+<style scoped lang="scss">
+.topology-pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--canvas-bg);
+}
+
+.kernel-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--canvas-bg);
+}
+
+.canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 30px;
+  text-align: center;
+
+  .empty-icon {
+    width: 66px;
+    height: 66px;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid var(--primary-border);
+    margin-bottom: 4px;
+  }
+
+  h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  p {
+    max-width: 350px;
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--text-2);
+  }
+}
+
+.canvas-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--overlay-strong);
+  backdrop-filter: blur(2px);
+  font-size: 13px;
+  color: var(--text-2);
+
+  &.error {
+    color: var(--red);
+
+    p {
+      max-width: 420px;
+      text-align: center;
+      line-height: 1.7;
+      word-break: break-word;
+    }
+  }
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid var(--primary-border);
+  border-top-color: var(--primary);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.view-switch {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--panel-glass);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(6px);
+}
+
+.view-tab {
+  height: 28px;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 13px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--text-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    color: var(--primary) !important;
+    background: transparent !important;
+  }
+
+  &.active,
+  &.active:hover {
+    background: var(--primary) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 10px rgba(59, 108, 246, 0.26);
+  }
+}
+
+.canvas-toolbar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+  display: flex;
+  gap: 8px;
+}
+
+.tool-btn {
+  height: 34px;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--panel-glass) !important;
+  color: var(--text-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: all 0.15s ease;
+
+  .el-icon {
+    font-size: 15px;
+  }
+
+  &:hover {
+    color: var(--primary) !important;
+    border-color: var(--primary-border) !important;
+    background: var(--panel) !important;
+  }
+
+  &.active,
+  &.active:hover {
+    color: var(--primary) !important;
+    border-color: var(--primary-border) !important;
+    background: var(--primary-soft) !important;
+  }
+
+  &.lock-btn.active,
+  &.lock-btn.active:hover {
+    color: var(--warn-text) !important;
+    border-color: var(--warn-line) !important;
+    background: var(--warn-bg) !important;
+  }
+}
+
+.canvas-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  background: var(--panel-glass);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(6px);
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .iface-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    border: 1.5px solid #6d28d9;
+    background: #ede9fe;
+  }
+
+  .iface-legend.pos .iface-dot {
+    border-color: #c2410c;
+    background: #ffedd5;
+  }
+
+  .legend-hint {
+    padding-left: 13px;
+    border-left: 1px solid var(--line);
+    color: var(--text-3);
+  }
+}
+
+@media (max-width: 1320px) {
+  .legend-hint {
+    display: none;
+  }
+}
+</style>

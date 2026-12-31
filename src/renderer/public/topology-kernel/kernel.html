@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UNL 拓扑内核</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="kernel.css" />
+</head>
+<body>
+  <header>
+    <b>◈ &nbsp; UNL / 拓扑工作台</b><span>NETWORK EXPLORER</span>
+    <label class="upload">上传 .unl 文件<input id="file" type="file" accept=".unl,.xml" /></label>
+  </header>
+  <main>
+    <aside>
+      <small>WORKSPACE</small>
+      <h1>网络，清晰可见。</h1>
+      <p>上传 EVE-NG / UNetLab 文件，探索设备与连接。</p>
+      <div id="stats">等待导入拓扑</div>
+      <h3>设备列表</h3>
+      <input id="search" placeholder="搜索设备名称" aria-label="搜索设备" />
+      <div id="list"></div>
+      <p class="tip">文件仅在本地浏览器解析。<br />滚轮缩放 · 拖动画布平移<br />点击设备查看接口信息</p>
+    </aside>
+    <section>
+      <div class="bar">
+        <strong id="title">拓扑画布</strong>
+        <button id="fit">适应画布</button>
+        <label><input type="checkbox" id="labels" checked /> 接口标签</label>
+      </div>
+      <div id="stage">
+        <div id="world" aria-label="网络拓扑图"></div>
+        <div id="empty">◈<h2>从一个实验文件开始</h2><p>拖放 .unl 文件到这里，或点击右上角上传</p></div>
+      </div>
+      <div id="status" role="status">就绪</div>
+    </section>
+    <aside id="details">
+      <small>INSPECTOR</small>
+      <h2>设备详情</h2>
+      <p>选择画布中的设备</p>
+    </aside>
+  </main>
+  <script src="objects.js"></script>
+  <script src="link-options.js"></script>
+  <script src="icons.js"></script>
+  <script src="vendor/jsplumb.js"></script>
+  <script src="app.js"></script>
+  <script src="bridge.js"></script>
+</body>
+</html>
