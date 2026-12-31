@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-update')
+
 /**
  * 关于 / 更新中心界面验证（不依赖 EVE 服务器，使用本地 mock GitHub API）。
  *
@@ -71,7 +74,7 @@ try {
 
   writeFileSync(fakeExe, 'not-a-real-installer')
   app = await electron.launch({
-    args: ['.'],
+    args: ['.', `--user-data-dir=${__smokeProfile}`],
     cwd: root,
     env: {
       ...process.env,
@@ -100,8 +103,8 @@ try {
   assert(updateText.includes('已验证'), '更新中心未显示清单签名已验证')
   assert(updateText.includes('narakueric-2027-01'), '更新中心未显示 keyId')
   assert(updateText.includes('NarakuEric/EVE-NG-Desktop'), '更新中心未显示官方更新源')
-  const installBtn = page.locator('.update-dialog .uc-install-actions .el-button', { hasText: '下载并安装更新' })
-  const localBtn = page.locator('.update-dialog .uc-install-actions .el-button', { hasText: '选择本地安装包' })
+  const installBtn = page.locator('.update-dialog .uc-foot-actions .el-button', { hasText: '下载并安装更新' })
+  const localBtn = page.locator('.update-dialog .uc-foot-actions .el-button', { hasText: '选择本地安装包' })
   assert(await installBtn.isEnabled(), '下载并安装更新按钮不可用')
   assert(await localBtn.isEnabled(), '选择本地安装包按钮不可用')
   await page.screenshot({ path: join(outDir, '70-update-center-available.png') })
@@ -146,7 +149,7 @@ try {
   assert(aboutText.includes(`v${manifest.version}`), `关于面板未显示版本号 v${manifest.version}`)
   assert(aboutText.includes('NarakuEric/EVE-NG-Desktop'), '关于面板未显示官方仓库')
   assert(aboutText.includes('CC BY-NC-SA 4.0'), '关于面板未显示许可协议')
-  for (const credit of ['EVE-NG Lab Exam', '本人', 'wamoyu', 'eml 论坛', 'hbugs001']) {
+  for (const credit of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'eml 论坛', 'hbugs001']) {
     assert(aboutText.includes(credit), `关于面板未显示致谢项：${credit}`)
   }
   await page.screenshot({ path: join(outDir, '71-about-dialog.png') })

@@ -64,6 +64,13 @@ const api: EveBridge = {
     start: () => ipcRenderer.invoke('traffic:start'),
     stop: () => ipcRenderer.invoke('traffic:stop'),
     filters: (labPath) => ipcRenderer.invoke('traffic:filters', labPath),
+    setEnabled: (enabled) => ipcRenderer.invoke('traffic:set-enabled', enabled),
+    isEnabled: () => ipcRenderer.invoke('traffic:is-enabled'),
+    onEnabled: (cb) => {
+      const listener = (_event: IpcRendererEvent, enabled: boolean): void => cb(enabled)
+      ipcRenderer.on('traffic:enabled', listener)
+      return () => ipcRenderer.removeListener('traffic:enabled', listener)
+    },
     onMatches: (cb) => {
       const listener = (_event: IpcRendererEvent, matches: TrafficMatchInfo[]): void => cb(matches)
       ipcRenderer.on('traffic:matches', listener)

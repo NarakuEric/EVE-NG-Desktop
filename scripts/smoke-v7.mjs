@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
 import { _electron as electron } from 'playwright-core'
 import axios from 'axios'
 import https from 'node:https'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-v7')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const EVE_URL = process.env.EVE_URL
@@ -85,7 +87,7 @@ try {
   }
   await sleep(3000)
 
-  app = await electron.launch({ args: ['.'], cwd: process.cwd(), env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: process.cwd(), env: { ...process.env } })
   const page = await app.firstWindow()
   page.setDefaultTimeout(25000)
   await page.waitForSelector('.login')
@@ -110,7 +112,7 @@ try {
   await page.getByRole('button', { name: '关于' }).click()
   await page.waitForSelector('.about-dialog')
   const aboutText = (await page.locator('.about-dialog').innerText()).replace(/\s+/g, ' ')
-  for (const name of ['EVE-NG Lab Exam', '本人', 'wamoyu', 'eml 论坛', 'hbugs001']) {
+  for (const name of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'eml 论坛', 'hbugs001']) {
     assert(aboutText.includes(name), `关于面板缺少致谢项：${name}`)
   }
   log('关于面板致谢：', aboutText.slice(aboutText.indexOf('致谢与借鉴'), aboutText.indexOf('致谢与借鉴') + 260))
@@ -139,9 +141,7 @@ try {
   assert((await page.locator('.inspector-floating').count()) === 0, '点击空白后节点卡片未消失')
   log('节点卡片空白点击关闭：通过')
 
-  // 4) 抓包独立窗口 + 控制台独立窗口双屏共存
-  await page.locator('.canvas-toolbar .tool-btn', { hasText: '流量' }).click()
-  await sleep(400)
+  // 4) 抓包独立窗口 + 控制台独立窗口双屏共存（不手动开启「流量」，验证开始抓包自动联动）
   await page.locator('.canvas-toolbar .tool-btn', { hasText: '抓包' }).click()
   await page.waitForTimeout(1200)
   const captureWin = app.windows().find((w) => w !== page)
@@ -149,11 +149,15 @@ try {
   await captureWin.waitForSelector('.capture-dialog')
   await captureWin.waitForSelector('.capx-badge.ok', { timeout: 15000 })
   log('抓包独立窗口已打开，窗口总数：', app.windows().length)
-  // 模拟移动到第二块屏幕（超出主窗口范围）
-  const mainBounds = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
-  await captureWin.evaluate(() => {})
-  // Electron BrowserWindow 位置由主进程控制；这里用窗口自身 IPC 无法直接设位置，验证窗口独立可见即可
-  log('主窗口尺寸：', mainBounds)
+  const headRegion = await captureWin
+    .locator('.el-dialog__header')
+    .evaluate((el) => getComputedStyle(el).webkitAppRegion)
+  const btnRegion = await captureWin
+    .locator('.capx-head-actions .capx-min')
+    .first()
+    .evaluate((el) => getComputedStyle(el).webkitAppRegion)
+  log('抓包标题栏拖动区 / 按钮区：', headRegion, btnRegion)
+  assert(headRegion === 'drag' && btnRegion === 'no-drag', '抓包窗口拖动区或按钮 no-drag 失效')
 
   // 选择 AR1 的 GE0/0/1 并开始抓包
   const sel1 = captureWin.locator('.capture-dialog .capx-toolbar .el-select').first()
@@ -171,6 +175,11 @@ try {
   await sleep(1200)
   log('抓包状态：', (await captureWin.locator('.capx-status').innerText().catch(() => '')).replace(/\s+/g, ' '))
   log('抓包窗口消息：', await captureWin.locator('.el-message').allInnerTexts())
+  assert(
+    (await page.locator('.canvas-toolbar .tool-btn', { hasText: '流量' }).getAttribute('class')).includes('active'),
+    '开始抓包后未自动开启线缆流量'
+  )
+  log('抓包联动流量开关：通过')
 
   // 打开 AR1 控制台并 ping AR2，产生双向 ICMP
   await frame.locator('#world .topology-node[data-node-id="1"]').dblclick()
@@ -239,12 +248,14 @@ try {
   await page.locator('.dock-capsule .capsule-pill', { hasText: '抓包' }).click()
   await sleep(500)
   assert((await page.locator('.dock-capsule .capsule-pill', { hasText: '抓包' }).count()) === 0, '抓包窗口未从胶囊还原')
-  log('胶囊缩小/还原与控制台共存：通过')
-
   await page.screenshot({ path: join(outDir, '90-v7-traffic-overlay.png') })
   await captureWin.screenshot({ path: join(outDir, '91-v7-capture-window.png') })
   await consoleWin.screenshot({ path: join(outDir, '92-v7-console-window.png') })
   assert(existsSync(join(outDir, '90-v7-traffic-overlay.png')), '截图缺失')
+  await captureWin.locator('.capx-head-actions .capx-min').last().click()
+  await sleep(400)
+  assert(app.windows().length === 2, '抓包窗口右上角关闭按钮未生效')
+  log('胶囊缩小/还原、右上角关闭与控制台共存：通过')
   log('全部通过')
 } finally {
   if (app) await app.close().catch(() => {})

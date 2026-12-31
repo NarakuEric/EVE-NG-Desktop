@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-capture')
+
 /**
  * 应用内抓包（capture-agent）界面验证：仅用于带运行中 VPCS 节点的一次性临时实验。
  * 验证：打开抓包对话框 → 检测 capture-agent → 开始抓包 → VPCS 产生 ARP/ICMP 流量 → 实时包列表 →
@@ -33,7 +36,7 @@ let failed = false
 try {
   // 拦截保存对话框，固定导出路径
   rmSync(exportPath, { force: true })
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   await app.evaluate(({ dialog }, target) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
   }, exportPath)

@@ -459,7 +459,7 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量方向（EVE 流量洞察）"
+        title="线缆流量方向：按协议着色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝），由 EVE 流量洞察或应用内抓包驱动"
         @click="traffic.toggle()"
       >
         流量

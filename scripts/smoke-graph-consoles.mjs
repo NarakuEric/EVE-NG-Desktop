@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-graph-consoles')
+
 /**
  * 真实 RDP / VNC 节点控制台与线缆流量覆盖层验证（只读连接，不改动实验）：
  * 用法：EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-graph-consoles.mjs
@@ -29,7 +32,7 @@ let page
 let failed = false
 
 try {
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   page = await app.firstWindow()
   page.setDefaultTimeout(25000)
   await page.waitForSelector('.login', { timeout: 20000 })

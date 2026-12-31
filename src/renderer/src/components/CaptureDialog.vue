@@ -568,6 +568,8 @@ async function startCapture(): Promise<void> {
     capturing.value = true
     stopping.value = false
     streamConnected.value = false
+    // 开始抓包时同步开启线缆流量展示，无需再手动点「流量」
+    if (!traffic.enabled) await traffic.toggle()
     void loadLabIfaces()
     nextTick(() => {
       const el = scrollEl.value
@@ -1534,54 +1536,6 @@ const previewLabel = computed(() => {
   border-top: 1px solid var(--line-soft);
 }
 
-/* 独立抓包窗口：无边框窗口自身承担移动/最小化/关闭 */
-.capture-standalone {
-  margin: 0 !important;
-  border-radius: 0 !important;
-  height: 100vh !important;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-
-  :deep(.el-dialog__header) {
-    -webkit-app-region: drag;
-    padding: 12px 16px 10px;
-    flex: none;
-    user-select: none;
-  }
-
-  :deep(.capx-head),
-  :deep(.capx-head-actions) {
-    padding-right: 0;
-  }
-
-  :deep(.el-dialog__body) {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    padding: 8px 14px;
-  }
-
-  :deep(.el-dialog__footer) {
-    flex: none;
-    padding: 8px 14px;
-  }
-
-  :deep(.capx-head-actions .el-button),
-  :deep(.capx-head .inline-btn) {
-    -webkit-app-region: no-drag;
-  }
-
-  :deep(.capx-body) {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-}
-
 .rpl-body {
   display: flex;
   flex-direction: column;
@@ -1633,6 +1587,56 @@ const previewLabel = computed(() => {
   code {
     font-family: var(--font-mono);
     color: var(--text-2);
+  }
+}
+</style>
+
+/* 独立抓包窗口（teleport 到 body 后不带父组件 scoped 属性，必须全局样式） */
+<style lang="scss">
+.capture-standalone {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  height: 100vh !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .el-dialog__header {
+    -webkit-app-region: drag;
+    padding: 12px 16px 10px !important;
+    flex: none;
+    user-select: none;
+  }
+
+  .capx-head,
+  .capx-head-actions {
+    padding-right: 0 !important;
+  }
+
+  .el-dialog__body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 14px !important;
+  }
+
+  .el-dialog__footer {
+    flex: none;
+    padding: 8px 14px !important;
+  }
+
+  .el-dialog__header .el-button,
+  .capx-head .inline-btn {
+    -webkit-app-region: no-drag !important;
+  }
+
+  .capx-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 }
 </style>

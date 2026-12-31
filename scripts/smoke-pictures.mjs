@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-pictures')
+
 /**
  * 逻辑拓扑「从 EVE 导入」验证：把 EVE 实验自带的逻辑拓扑图（含热点映射）一次性导入并缓存到本机，
  * 之后直接从本地读取（不再请求 EVE 图片接口）。只读，不修改 EVE。
@@ -25,7 +28,7 @@ const log = (...args) => console.log('[eve-import]', ...args)
 let app
 let failed = false
 try {
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   const page = await app.firstWindow()
   page.on('pageerror', (err) => log('pageerror', err.message))
   await page.waitForSelector('.login', { timeout: 20000 })

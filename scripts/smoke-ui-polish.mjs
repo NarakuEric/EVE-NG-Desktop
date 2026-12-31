@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-ui-polish')
+
 /**
  * UI 复核回归（只读，不创建/修改 EVE 实验）：
  * - 登录页移除冗余「非官方项目 · CC BY-NC-SA 4.0 · 不隶属 EVE-NG 官方」文案
@@ -32,7 +35,7 @@ let page
 let failed = false
 
 try {
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   page = await app.firstWindow()
   page.setDefaultTimeout(25000)
   page.on('pageerror', (err) => log('pageerror', err.message))

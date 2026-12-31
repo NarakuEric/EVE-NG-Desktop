@@ -147,6 +147,7 @@ function ensureDetachedWindow(): BrowserWindow {
 // 抓包独立窗口：可跨双屏自由移动，与控制台窗口互不阻塞、可同时显示与操作
 let captureWindow: BrowserWindow | null = null
 let sharedWorkspace: { labPath: string; snapshot: unknown } = { labPath: '', snapshot: null }
+let sharedTrafficEnabled = false
 
 function captureBoundsFile(): string {
   return join(app.getPath('userData'), 'capture-window-bounds.json')
@@ -212,6 +213,7 @@ function ensureCaptureWindow(): BrowserWindow {
   win.webContents.on('did-finish-load', () => {
     if (captureWindow === win) {
       win.webContents.send('workspace:sync', sharedWorkspace)
+      win.webContents.send('traffic:enabled', sharedTrafficEnabled)
     }
   })
   win.on('moved', () => saveCaptureBounds(win))
@@ -479,6 +481,15 @@ function registerIpc(): void {
     return { ok: true, data: true }
   })
   ipcMain.handle('traffic:filters', (_event, labPath: string) => eve.getLabFilters(String(labPath ?? '')))
+  ipcMain.handle('traffic:is-enabled', () => sharedTrafficEnabled)
+  ipcMain.handle('traffic:set-enabled', (event, enabled: boolean) => {
+    sharedTrafficEnabled = Boolean(enabled)
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed() || win.webContents.id === event.sender.id) continue
+      win.webContents.send('traffic:enabled', sharedTrafficEnabled)
+    }
+    return sharedTrafficEnabled
+  })
 
   ipcMain.handle('capture:agent-health', () => eve.captureAgentHealth())
   ipcMain.handle(

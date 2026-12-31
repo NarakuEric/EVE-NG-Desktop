@@ -540,6 +540,9 @@ export interface EveBridge {
     start: () => Promise<ApiResult<boolean>>
     stop: () => Promise<ApiResult<boolean>>
     filters: (labPath: string) => Promise<ApiResult<TrafficFilterInfo[]>>
+    setEnabled: (enabled: boolean) => Promise<boolean>
+    isEnabled: () => Promise<boolean>
+    onEnabled: (cb: (enabled: boolean) => void) => () => void
     onMatches: (cb: (matches: TrafficMatchInfo[]) => void) => () => void
   }
   openConsoleWindow: (target: ConsoleTarget) => Promise<ApiResult<boolean>>

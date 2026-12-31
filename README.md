@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.3.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.3.1** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.3.0）
+## 功能（v1.3.1）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、eml 论坛、hbugs001）。
@@ -64,7 +64,7 @@
   - **报文重放**：选中报文在详情栏点「重放」，选择目标接口（运行中节点的接口，默认抓包接口）后把原始帧（源/目的 MAC、IP、载荷保持原样）通过 AF_PACKET 注入该接口对应的 tap；结果提示字节数与 tap 名。
   - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；抓包弹窗支持拖动，并可缩小到右下角胶囊（抓包继续运行）。
 - **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
-- **线缆流量方向（EVE 流量洞察）**：画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用应用内抓包的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色原样保留。EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。
+- **线缆流量方向（EVE 流量洞察）**：画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用应用内抓包的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。开始抓包时会自动开启「流量」开关并跨窗口同步；在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。未打开抓包时，若 EVE 端已配置流量洞察过滤规则，`/traffic-ws` 也会独立驱动流光。
 - **无线覆盖（只读可视化）**：画布工具栏「无线」开关按 CML 路径损耗模型（RSSI = 20 − (40 + 30·log10(d))，0.5 m/画布单位）在运行中的 AP 模板节点周围绘制核心 / 中 / 外环（外环约 430px，单一固定半径），并在 STA 节点旁显示最佳关联 AP 的 RSSI 与区域；**不会自动改写 EVE 实验连线**。
 - **会话超时自动续期**：EVE 返回 `90001` / `401`（会话自然超时）且已保存密码时自动重新登录并重试一次；账号被其他终端顶掉（`412` / `90014`）不自动重登，中文提示回到登录页。
 - **不做的**：不新建/删除节点与网络、不修改连线与节点配置，不修改 EVE 里的逻辑拓扑图片与热点（只写回节点/可见网络坐标）。
@@ -122,7 +122,7 @@ API 客户端在登录时使用 `proxy: false` 直连填写的服务器地址，
 EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-v7.mjs
 ```
 
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v7.mjs`：v1.3.0 综合真机回归（致谢与借鉴、无线单一半径且无档位选择、右键节点卡片鼠标右侧定位与点击空白关闭、抓包独立窗口跨屏与控制台共存、胶囊缩小/还原、AR1/AR2 12.1.1.1↔12.1.1.2 ICMP 双向流光验证）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v7.mjs`：v1.3.1 综合真机回归（含抓包窗口拖动区、开始抓包自动联动流量）（致谢与借鉴、无线单一半径且无档位选择、右键节点卡片鼠标右侧定位与点击空白关闭、抓包独立窗口跨屏与控制台共存、胶囊缩小/还原、AR1/AR2 12.1.1.1↔12.1.1.2 ICMP 双向流光验证）。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-graph-consoles.mjs`：真实 RDP（Guacamole + 主进程自签证书代理）与 VNC（noVNC + RFB 透传）节点桌面连接，以及线缆流量方向 SVG 覆盖层渲染。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-ui-polish.mjs`：单关闭按钮、默认根目录、登录页文案与四套主题侧栏配色。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-vnc.mjs`：本地 mock RFB 服务验证主进程 WS ↔ RFB 透传与握手。
@@ -150,7 +150,7 @@ EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-
 - 空集合在不同端点下可能是 `[]`、`{}` 或按 id 索引的对象，统一在 `src/shared/normalize.ts` 归一。
 - **节点 / 网络位置写回 EVE（已启用）**：EVE 网页端拖动节点使用未公开接口 `PUT /labs/{lab}/nodes`，body 为 `[{ id, left, top }]`（如 `[{"id":"1","left":700,"top":300}]`）；可见网络用 `PUT /labs/{lab}/networks/{id}` body `{ left, top }`。两者在 Pro 7.4 临时实验上实测返回 201 且坐标生效。与预配切换一样，写回请求在客户端与工作区两级队列中**串行**执行，避免并发 PUT 互相覆盖；先乐观更新本机快照，失败则回滚并重新读取 EVE。助手插件的做法相同（它注入 EVE 页面，借用 EVE 自身拖动的 `PUT /nodes` 请求，并通过主世界桥接更新 EVE Vue 画布状态）。
 - **更新中心（1.0.0，已实现并发布验证）**：主进程 `src/main/update-source.ts` 负责 GitHub Releases / 仓库清单读取、版本比较与 Ed25519 验签；`src/main/update-download.ts` 使用 Chromium `net.fetch`（遵循系统代理）多通道下载并校验 SHA512；`src/main/updater.ts` 通过 NSIS `/S` 静默安装完成覆盖升级，并把临时目录放在应用安装盘避免跨盘符重命名失败。官方更新源 `NarakuEric/EVE-NG-Desktop` 在编译期经 `build-meta.cjs` 注入主进程，公钥位于 `signing/public-key.json`。
-- **应用内抓包（1.4.1，已实现并部署验证）**：官方 API 只提供 EVE 内置抓包（RDP 打开抓包容器的 Wireshark），不返回原始 pcap；本项目在 EVE 主机部署自研 `agent/eve-capture-agent.py`（Python 3 标准库 + `tcpdump`），经 Apache 反代 `/api/capture-web/` 复用 EVE 登录 Cookie 鉴权。实测环境（Ubuntu 24.04、Python 3.12、tcpdump 4.99.4、内核 7.1.1-eve-ksm+）：在临时实验（2 台 VPCS + bridge）上验证 BPF 过滤、完整报文实时推送、深层协议树、追踪流与重放（发往 PC2 tap 后 PC2 回复被重新捕获）。纯客户端抓包（Npcap）只能看到本机↔EVE 流量，抓不到实验内部链路。
+- **应用内抓包（capture-agent 1.4.3，已实现并部署验证）**：官方 API 只提供 EVE 内置抓包（RDP 打开抓包容器的 Wireshark），不返回原始 pcap；本项目在 EVE 主机部署自研 `agent/eve-capture-agent.py`（Python 3 标准库 + `tcpdump`），经 Apache 反代 `/api/capture-web/` 复用 EVE 登录 Cookie 鉴权。实测环境（Ubuntu 24.04、Python 3.12、tcpdump 4.99.4、内核 7.1.1-eve-ksm+）：在临时实验（2 台 VPCS + bridge）上验证 BPF 过滤、完整报文实时推送、深层协议树、追踪流与重放（发往 PC2 tap 后 PC2 回复被重新捕获）。纯客户端抓包（Npcap）只能看到本机↔EVE 流量，抓不到实验内部链路。
 - **控制台语法高亮（0.4 新增）**：在共享模块 `src/shared/term-highlight.ts` 实现流式 ANSI 转换，保留设备原始转义序列（CSI / OSC 可跨数据块拆分）与全部原文，只插入 SGR 颜色；`ConsoleWriter`（`src/renderer/src/utils/console-writer.ts`）对没有换行的半行使用 28ms 刷新避免影响交互提示符。自动识别基于镜像名提示与文本特征评分（提示符、display/show、sysname、ge-/xe- 接口等），支持在设置中手动指定厂商，避免主机名自定义导致误判。
 
 ## 目录结构
@@ -208,4 +208,4 @@ EVE-NG Desktop/
 
 CC BY-NC-SA 4.0，禁止商用。本项目非 EVE-NG 官方项目，与 EVE-NG 官方无隶属关系。
 
-**致谢与借鉴**：`EVE-NG Lab Exam` 由本人（Caigou / NarakuEric）开发，本项目参考其认证续期、控制台代理与更新中心实现；`EVE-NG Pro助手` 开发者 wamoyu 在无线仿真、抓包与线缆交互设计上提供了重要参考；感谢 eml 论坛（https://www.emulatedlab.com/forum.php）与 EVE-NG Pro 中国区代理 hbugs001 在测试环境与 API 实测中的支持。详见 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。
+**致谢与借鉴**：本项目与 `EVE-NG Lab Exam` 均由本人（Caigou / NarakuEric）开发，会话续期、控制台代理与更新中心沿用了该项目的部分实现；无线仿真、抓包与线缆交互参考了 wamoyu 的 `EVE-NG Pro助手`；感谢 eml 论坛（https://www.emulatedlab.com/forum.php）与 EVE-NG Pro 中国区代理 hbugs001 在测试环境和 API 验证中的帮助。详见 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。

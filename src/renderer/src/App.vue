@@ -32,6 +32,7 @@ let offUpsert: (() => void) | null = null
 let offRemove: (() => void) | null = null
 let offWorkspaceSync: (() => void) | null = null
 let offCaptureFlow: (() => void) | null = null
+let offTrafficEnabled: (() => void) | null = null
 
 function applySharedWorkspace(state: SharedWorkspaceState): void {
   workspace.labPath = String(state?.labPath ?? '')
@@ -46,6 +47,13 @@ function onMainDocPointerDown(event: MouseEvent): void {
 }
 
 onMounted(() => {
+  offTrafficEnabled = window.eve.traffic.onEnabled((enabled) => {
+    const traffic = useTrafficStore()
+    if (traffic.enabled !== enabled) {
+      traffic.enabled = enabled
+      void traffic.sync()
+    }
+  })
   if (isConsoleWindow || isCaptureWindow) {
     if (isCaptureWindow) {
       offWorkspaceSync = window.eve.onWorkspaceSync(applySharedWorkspace)
@@ -58,7 +66,12 @@ onMounted(() => {
   offUpsert = window.eve.capsule.onUpsert((item) => capsule.upsert(item as CapsuleItem))
   offRemove = window.eve.capsule.onRemove((id) => capsule.remove(id as CapsuleItem['id']))
   offCaptureFlow = window.eve.captureWindow.onFlow((payload) => {
-    useTrafficStore().onCapturedPacket(payload.nodeId, payload.ifaceId, {
+    const traffic = useTrafficStore()
+    if (!traffic.enabled) {
+      traffic.enabled = true
+      void traffic.sync()
+    }
+    traffic.onCapturedPacket(payload.nodeId, payload.ifaceId, {
       protocol: payload.protocol,
       appProtocol: payload.protocol,
       srcMac: payload.srcMac,
@@ -73,6 +86,7 @@ onBeforeUnmount(() => {
   offRemove?.()
   offWorkspaceSync?.()
   offCaptureFlow?.()
+  offTrafficEnabled?.()
   document.removeEventListener('mousedown', onMainDocPointerDown)
 })
 

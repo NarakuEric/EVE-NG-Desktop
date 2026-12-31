@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-drag-writeback')
+
 /**
  * 拖动写回 EVE 验证（仅用于一次性临时实验，会修改节点/网络坐标）：
  *  1) 在拓扑视图拖动节点 → 提示“正在写回 EVE…”→“已写回 EVE（时间）”
@@ -30,7 +33,7 @@ const assert = (cond, message) => {
 let app
 let failed = false
 try {
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   const page = await app.firstWindow()
   page.on('pageerror', (err) => log('pageerror', err.message))
   await page.waitForSelector('.login', { timeout: 20000 })

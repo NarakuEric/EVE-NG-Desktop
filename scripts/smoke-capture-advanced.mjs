@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-capture-advanced')
+
 /**
  * 应用内抓包（v2）界面验证：BPF 过滤、深层协议树 + Hex 高亮、追踪流、报文重放。
  * 仅用于带两个运行中 VPCS（已互连）的一次性临时实验。
@@ -107,7 +110,7 @@ function connectConsole(consoleUrl) {
 
 try {
   rmSync(exportPath, { force: true })
-  app = await electron.launch({ args: ['.'], cwd: root, env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: root, env: { ...process.env } })
   await app.evaluate(({ dialog }, target) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
   }, exportPath)

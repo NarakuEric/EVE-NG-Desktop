@@ -238,6 +238,7 @@ export const useTrafficStore = defineStore('traffic', {
       } catch {
         /* 忽略本地存储不可用 */
       }
+      await window.eve.traffic.setEnabled(this.enabled)
       await this.sync()
     },
     dispose(): void {

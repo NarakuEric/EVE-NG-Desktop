@@ -1,11 +1,11 @@
 {
-  "version": "1.3.0",
-  "buildId": "1.3.0+20270101-0401",
-  "builtAt": "2026-12-31T20:01:39.570Z",
-  "fileName": "EVE-NG Desktop Setup 1.3.0.exe",
-  "size": 98044824,
-  "sha512": "e697a9513714dce9d31b9923d65abd959ed83c3525f7916ed97a4d7643c2322539455577ca8e403eec317469b85cb3ad7fbff5c260d2caaf52cc3cd03ec5e292",
-  "notes": "针对双屏与线缆流量、无线覆盖、节点卡片及致谢署名做集中修正。\n\n- **抓包独立窗口**：抓包工作区从主窗口模态弹窗改为无边框独立窗口，可自由移动到第二块屏幕、记住窗口位置，与独立控制台窗口互不阻塞，可同时显示与操作；标题栏区分「缩小到胶囊 / 最小化 / 关闭」三个按钮，仍支持右下角胶囊收纳与还原（抓包继续运行）。\n- **线缆双向流光修复**：修复 jsPlumb 连接器 `z-index: 1000` 遮挡与 path 局部坐标未平移的问题，流光与移动光点现在精确贴合线缆并置于其上；抓包判向改为按链路学习本端/对端 MAC（广播学习 + 首次单播角色），请求与回复呈现相反方向。已在 AR1 `12.1.1.1` ↔ AR2 `12.1.1.2` 的 ICMP 请求/回复上真机验证。\n- **无线覆盖**：移除三档范围选择，改为单一固定半径（外环约 430px），避免过小或过大。\n- **右键节点卡片**：修正 iframe 坐标到主窗口坐标的换算，卡片固定出现在鼠标偏右处；点击画布空白或主窗口其他区域即关闭，不再遮挡所点节点。\n- **致谢与借鉴**：关于面板、README、LICENSE、NOTICE、THIRD-PARTY-NOTICES 与安装包补充说明——EVE-NG Lab Exam 为本人（Caigou / NarakuEric）开发；新增 EVE-NG Pro助手开发者 wamoyu、eml 论坛与 EVE-NG Pro 中国区代理 hbugs001 的致谢。",
+  "version": "1.3.1",
+  "buildId": "1.3.1+20270101-0436",
+  "builtAt": "2026-12-31T20:36:31.903Z",
+  "fileName": "EVE-NG Desktop Setup 1.3.1.exe",
+  "size": 98045306,
+  "sha512": "6e9f313a3ffafdcfc133895b6f2b1a0a37d57c87359012e92a1c4346e99aa042291abd229ec2411bdc22ff916b30b53a2490f666326ef5a4494ba014a45e54c1",
+  "notes": "修正 v1.3.0 的抓包窗口拖动与文案问题，并让线缆流光开箱即用。\n\n- **抓包窗口可拖动**：独立抓包窗口的标题栏原先被 `append-to-body` 的 scoped CSS 漏掉，未生效 `-webkit-app-region: drag`；改为全局样式后标题栏可拖动窗口，右上角「收进胶囊 / 最小化 / 关闭」三个按钮单独设为 `no-drag`，点击正常。\n- **开始抓包自动点亮线缆流量**：点击「开始抓包」时自动开启「流量」开关并跨窗口同步，不必再先手动点「流量」也能看到双向流光；按钮悬停提示标出协议配色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝等）。\n- **线缆流量数据来源**：EVE Pro `/traffic-ws` 可在未打开抓包时独立驱动流光（需在 EVE 端配置流量洞察过滤规则）；未配置规则时由应用内抓包实时报文驱动。流光按报文协议着色。\n- **关于面板文案重写**：标题、简介、信息行、许可说明与致谢全部改为简洁自然的表达，去掉「本人……它的……」等绕口句式和重复的官方声明/GitHub 入口；同步润色 `author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md` 与 `README`。\n- **更新中心按钮归位**：「下载并安装更新」「选择本地安装包」「重新检查」「官方 Release 页面」全部放在弹窗底部一行，说明文字置于按钮下方。",
   "keyId": "narakueric-2027-01",
-  "signature": "LczuF+eQ3nn7Wwskg2uC59Y2TciuvLOh62nh0j/NDveuTo4mzoqzWlQiYXHrXvPg50RQhghkyYujxdWYbmOCBg=="
+  "signature": "A74btUFmkDu2xJVzAr/j0gosNAOibeM4H3tmd1p2AgM9QhOj71i5V3cr6WmbJnHkfB0sqpApmpAFhsJjRj2lBw=="
 }

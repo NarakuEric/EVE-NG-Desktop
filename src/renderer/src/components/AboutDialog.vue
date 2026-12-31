@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.3.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.3.1', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -72,7 +72,7 @@ function goUpdate(): void {
         </span>
         <div class="about-title">
           <b>关于 EVE-NG Desktop</b>
-          <span>非官方 EVE-NG 实验桌面工作台 · v{{ build.version }}</span>
+          <span>EVE-NG 实验桌面工作台 · v{{ build.version }}</span>
         </div>
       </div>
     </template>
@@ -84,15 +84,14 @@ function goUpdate(): void {
           <span class="ver-chip">v{{ build.version }}</span>
         </div>
         <p>
-          基于 EVE-NG 官方 HTTP API 的桌面工作台：浏览实验库、查看拓扑、拖动写回节点位置、启停与擦除节点、
-          内嵌多标签控制台与厂商语法高亮、应用内抓包，以及本地逻辑拓扑图片库。
+          连上 EVE-NG 服务器后，就能在这里浏览实验、查看与调整拓扑、启停节点、打开多标签控制台，并在应用内抓包分析。
         </p>
-        <p class="hero-sub">本项目不是 EVE-NG 官方产品，与 EVE-NG 官方无隶属关系。</p>
+        <p class="hero-sub">非 EVE-NG 官方产品；新建实验、放置节点与连线仍在 EVE 网页端完成。</p>
       </div>
 
       <section class="about-card">
         <div class="about-row">
-          <span class="k">当前版本</span>
+          <span class="k">版本</span>
           <span class="v mono">v{{ build.version }}</span>
         </div>
         <div class="about-row">
@@ -104,44 +103,48 @@ function goUpdate(): void {
           <span class="v mono">{{ build.builtAt }}</span>
         </div>
         <div class="about-row">
-          <span class="k">维护者</span>
-          <span class="v">{{ author.name }}（{{ author.github }}）</span>
+          <span class="k">作者</span>
+          <span class="v">{{ author.name }}</span>
         </div>
         <div class="about-row">
-          <span class="k">许可协议</span>
+          <span class="k">许可</span>
           <span class="v">
             {{ author.license }}
-            <el-button class="inline-btn" text type="primary" :icon="TopRight" @click="open(licenseUrl)">查看许可</el-button>
+            <el-button class="inline-btn" text type="primary" :icon="TopRight" @click="open(licenseUrl)">查看条款</el-button>
           </span>
         </div>
         <div class="about-row">
-          <span class="k">官方仓库</span>
+          <span class="k">源码</span>
           <span class="v">
             <el-button class="inline-btn" text type="primary" :icon="Link" @click="open(repoUrl)">{{ author.githubRepo }}</el-button>
           </span>
         </div>
         <div class="about-row">
-          <span class="k">Release 下载</span>
+          <span class="k">下载</span>
           <span class="v">
             <el-button class="inline-btn" text type="primary" :icon="Link" @click="open(releasesUrl)">GitHub Releases</el-button>
           </span>
         </div>
       </section>
 
-      <div v-if="author.statement" class="about-statement">
-        {{ author.statement }}
+      <div class="about-statement">
+        免费开源，仅限非商业使用；转载或二次分发请保留署名，并以相同许可共享。
       </div>
 
       <section class="about-card">
         <div class="about-card-title">致谢与借鉴</div>
         <p class="about-note">
           <el-button class="inline-btn" text type="primary" @click="open(labExamUrl)">EVE-NG Lab Exam</el-button>
-          由本人（Caigou / NarakuEric，CC BY-NC-SA 4.0）开发，本项目的认证续期、控制台代理与更新中心参考了它的实现与实测结论；
-          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>
-          （开发者 wamoyu）在无线信号仿真、抓包与线缆交互等功能设计上提供了重要参考；
-          感谢 <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">eml 论坛</el-button>
-          与 EVE-NG Pro 中国区代理 hbugs001 在测试环境与 API 实测中的支持。
-          拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb，其他第三方组件许可见安装目录下的
+          与本项目都由 Caigou / NarakuEric（CC BY-NC-SA 4.0）开发，会话续期、控制台代理与更新中心直接沿用了 Lab Exam 的实现和实测结论。
+        </p>
+        <p class="about-note">
+          无线仿真、抓包与线缆交互参考了 wamoyu 的
+          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>；
+          <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">eml 论坛</el-button>
+          与 EVE-NG Pro 中国区代理 hbugs001 在测试环境和 API 验证中给予了帮助。
+        </p>
+        <p class="about-note">
+          拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb；其他第三方组件许可见安装目录下的
           <span class="mono">THIRD-PARTY-NOTICES.md</span>、<span class="mono">NOTICE</span> 与
           <span class="mono">LICENSE</span>。
         </p>
@@ -153,7 +156,6 @@ function goUpdate(): void {
         <span class="about-copy">Copyright (c) {{ author.since }} {{ author.name }} · {{ author.license }}</span>
         <div class="about-actions">
           <el-button :icon="Refresh" @click="goUpdate">检查更新</el-button>
-          <el-button :icon="Link" @click="open(repoUrl)">GitHub 仓库</el-button>
         </div>
       </div>
     </template>
@@ -202,14 +204,14 @@ function goUpdate(): void {
 .about-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: 66vh;
+  gap: 9px;
+  max-height: 72vh;
   overflow-y: auto;
   padding-right: 2px;
 }
 
 .about-hero {
-  padding: 14px 15px;
+  padding: 12px 14px;
   border-radius: 13px;
   border: 1px solid var(--primary-border);
   background:
@@ -254,7 +256,7 @@ function goUpdate(): void {
 }
 
 .about-card {
-  padding: 8px 14px;
+  padding: 6px 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -272,7 +274,7 @@ function goUpdate(): void {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 5px 0;
+  padding: 4px 0;
   font-size: 12px;
   border-bottom: 1px solid var(--line-soft);
 
@@ -317,9 +319,9 @@ function goUpdate(): void {
 }
 
 .about-note {
-  padding-bottom: 6px;
+  padding-bottom: 3px;
   font-size: 11.5px;
-  line-height: 1.75;
+  line-height: 1.65;
   color: var(--text-2);
 }
 

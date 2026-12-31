@@ -115,3 +115,13 @@
 验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v7.mjs`（AR1/AR2 双向 ICMP 流光、抓包独立窗口与控制台共存、胶囊、无线固定半径、节点卡片定位与空白关闭、致谢）、`smoke-graph-consoles.mjs`、`smoke-ui-polish.mjs`、`smoke-vnc.mjs`、`smoke-update.mjs` 全部通过。
 
 补充：capture-agent 升至 1.4.3（已部署至 10.255.255.5，并随源码入库）：WebSocket 断开且无订阅者时自动停止 tcpdump，并加 90 秒无订阅者兜底，避免客户端异常退出累积会话占满 8 路并发上限。
+
+## 十一、v1.3.1 复核与文案/交互修正
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-22 | 抓包独立窗口不能拖动，右上角按钮异常 | `CaptureDialog.vue` | `el-dialog` 使用 `append-to-body` 后不带父组件 scoped 属性，原 scoped CSS 未生效；将 `.capture-standalone` 规则移到全局样式，标题栏 `drag`、按钮 `no-drag` |
+| P-23 | 必须手动开「流量」才显示线缆流光；用户不清楚协议配色 | `CaptureDialog.vue`、`stores/traffic.ts`、`main/index.ts`、`App.vue`、`TopologyCanvas.vue` | 开始抓包自动开启并跨窗口同步「流量」开关；主窗口收到抓包报文时亦自动开启；悬停提示说明协议配色与两种数据来源 |
+| P-24 | 关于面板与更新中心文案别扭、按钮分散 | `AboutDialog.vue`、`UpdateCenterDialog.vue`、`author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md`、`README.md` | 关于面板全文重写，去掉绕口与重复表述；更新中心四个操作按钮统一置于底部一行 |
+
+验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v7.mjs`（标题栏 drag/按钮 no-drag、开始抓包自动联动流量、双向流光、胶囊与关闭按钮）、`smoke-update.mjs`、`smoke-ui-polish.mjs` 全部通过。

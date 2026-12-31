@@ -1,3 +1,7 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+const __smokeProfile = join(tmpdir(), 'eve-desktop-smoke-smoke-vnc')
+
 /**
  * VNC 内嵌控制台验证（本地 mock RFB 服务，不改动 EVE 实验）：
  * - 主进程 WS ↔ RFB TCP 桥接正常建立
@@ -37,7 +41,7 @@ try {
   const port = tcpServer.address().port
   log('mock RFB on', port)
 
-  app = await electron.launch({ args: ['.'], cwd: process.cwd(), env: { ...process.env } })
+  app = await electron.launch({ args: ['.', `--user-data-dir=${__smokeProfile}`], cwd: process.cwd(), env: { ...process.env } })
   app.process()?.stdout?.on('data', (d) => log('[main]', String(d).trim()))
   app.process()?.stderr?.on('data', (d) => log('[main-err]', String(d).trim()))
   page = await app.firstWindow()

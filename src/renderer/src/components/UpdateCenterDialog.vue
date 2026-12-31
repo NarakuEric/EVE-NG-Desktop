@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.3.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.3.1', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -134,7 +134,7 @@ function openRepo(): void {
 <template>
   <el-dialog
     v-model="visible"
-    width="600px"
+    width="660px"
     append-to-body
     align-center
     class="update-dialog"
@@ -246,27 +246,6 @@ function openRepo(): void {
           如果浏览器可以打开 GitHub Release 页面，请先下载 exe 安装包，再点击「选择本地安装包」按官方 SHA512 校验后升级。
         </p>
 
-        <div class="uc-install-actions">
-          <el-button
-            type="primary"
-            :icon="Download"
-            :loading="update.installing"
-            :disabled="!update.canInstall"
-            :title="installHint"
-            @click="onInstall"
-          >
-            {{ update.installing ? '正在更新…' : '下载并安装更新' }}
-          </el-button>
-          <el-button
-            :icon="FolderOpened"
-            :disabled="!update.canInstall"
-            title="如果应用内下载受限，可在浏览器下载 exe 后在此选择，按官方 SHA512 校验后升级"
-            @click="onPickLocal"
-          >
-            选择本地安装包
-          </el-button>
-        </div>
-        <p class="state-hint">{{ installHint }}</p>
       </section>
 
       <section v-else-if="status === 'latest'" class="uc-state latest">
@@ -284,13 +263,35 @@ function openRepo(): void {
 
     <template #footer>
       <div class="uc-foot">
-        <span class="uc-foot-note">更新源：{{ update.source?.githubRepo || 'NarakuEric/EVE-NG-Desktop' }} · 仅发布 Windows exe 安装版</span>
         <div class="uc-foot-actions">
+          <el-button
+            v-if="status === 'available' && manifest"
+            type="primary"
+            :icon="Download"
+            :loading="update.installing"
+            :disabled="!update.canInstall"
+            :title="installHint"
+            @click="onInstall"
+          >
+            {{ update.installing ? '正在更新…' : '下载并安装更新' }}
+          </el-button>
+          <el-button
+            v-if="status === 'available'"
+            :icon="FolderOpened"
+            :disabled="!update.canInstall"
+            title="如果应用内下载受限，可在浏览器下载 exe 后在此选择，按官方 SHA512 校验后升级"
+            @click="onPickLocal"
+          >
+            选择本地安装包
+          </el-button>
           <el-button :icon="Refresh" :loading="update.checking" :disabled="update.installing" @click="update.check(false)">
             {{ update.checking ? '检查中…' : '重新检查' }}
           </el-button>
           <el-button :icon="Link" :disabled="!update.releaseUrl" @click="openRelease">官方 Release 页面</el-button>
         </div>
+        <span class="uc-foot-note">
+          {{ status === 'available' ? installHint : `更新源：${update.source?.githubRepo || 'NarakuEric/EVE-NG-Desktop'} · 仅发布 Windows exe 安装版` }}
+        </span>
       </div>
     </template>
   </el-dialog>
@@ -638,20 +639,22 @@ function openRepo(): void {
 
 .uc-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 
   .uc-foot-note {
     font-size: 11px;
     color: var(--text-3);
+    line-height: 1.5;
   }
 
   .uc-foot-actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
+    width: 100%;
 
     :deep(.el-button + .el-button) {
       margin-left: 0;
