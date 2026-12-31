@@ -40,7 +40,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCPDUMP = "/usr/bin/tcpdump"
 DATA_DIR = "/var/tmp/eve-capture-agent"
@@ -621,8 +621,7 @@ def stop_session(session, reason="已停止", wait=2.0):
                 proc.kill()
             except OSError:
                 pass
-    if proc is None:
-        session.finish(reason)
+    session.finish(reason)
 
 
 def reader_thread(session, stderr_box):
@@ -997,6 +996,12 @@ class Handler(BaseHTTPRequestHandler):
             self._ws_sender(ws, session, sub)
         finally:
             session.remove_subscriber(sub)
+            with self.lock:
+                has_subscriber = len(session.subscribers) > 0
+                ended = session.ended
+            if not has_subscriber and not ended:
+                # 客户端异常退出 / 崩溃时 WS 断开，自动停止 tcpdump，避免会话占满上限
+                stop_session(session, "抓包客户端已断开")
             if not ws.closed:
                 ws.send_close(1000)
 
@@ -1050,6 +1055,9 @@ def cleanup_loop():
         now = time.time()
         with SESSIONS_LOCK:
             for sid, session in list(SESSIONS.items()):
+                if not session.ended and not session.subscribers and session.started_at and now - session.started_at > 90:
+                    # 客户端异常退出且 WS 断开未被感知时，兜底停止会话
+                    stop_session(session, "无订阅者自动停止")
                 if session.ended and session.ended_at and now - session.ended_at > PCAP_KEEP_SECONDS:
                     SESSIONS.pop(sid, None)
                     try:

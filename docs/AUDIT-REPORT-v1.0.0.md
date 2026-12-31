@@ -113,3 +113,5 @@
 | D-01 | 致谢与借鉴补充并修正原作者表述 | `AboutDialog.vue`、`author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md`、`LICENSE`、`README.md`、`build/installer.nsh` | 注明 EVE-NG Lab Exam 由本人（Caigou / NarakuEric）开发；补充 wamoyu 助手、eml 论坛、hbugs001 致谢 |
 
 验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v7.mjs`（AR1/AR2 双向 ICMP 流光、抓包独立窗口与控制台共存、胶囊、无线固定半径、节点卡片定位与空白关闭、致谢）、`smoke-graph-consoles.mjs`、`smoke-ui-polish.mjs`、`smoke-vnc.mjs`、`smoke-update.mjs` 全部通过。
+
+补充：capture-agent 升至 1.4.3（已部署至 10.255.255.5，并随源码入库）：WebSocket 断开且无订阅者时自动停止 tcpdump，并加 90 秒无订阅者兜底，避免客户端异常退出累积会话占满 8 路并发上限。
