@@ -154,7 +154,7 @@ watch(visible, (open) => {
       </div>
 
       <div v-if="loading" class="flt-empty">正在读取…</div>
-      <div v-else-if="!filters.length" class="flt-empty">还没有过滤规则；添加并激活后，无需打开抓包也能在线缆上看到流光。</div>
+      <div v-else-if="!filters.length" class="flt-empty">还没有过滤规则；添加并激活后，无需打开报文捕获也能在线缆上看到流光。</div>
       <div v-else class="flt-list">
         <div v-for="item in filters" :key="item.uuid" class="flt-row">
           <i class="flt-dot" :style="{ background: item.color || '#38bdf8' }"></i>

@@ -232,7 +232,7 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
     show: false,
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#0e1a2b',
-    title: `抓包 · ${label} · EVE-NG Desktop`,
+    title: `报文捕获 · ${label} · EVE-NG Desktop`,
     webPreferences: {
       preload: preloadPath(),
       sandbox: false,
@@ -519,8 +519,8 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle('traffic:start', (event) => {
-    traffic.start(eve, event.sender)
+  ipcMain.handle('traffic:start', (event, opts?: { labId?: string }) => {
+    traffic.start(eve, event.sender, String(opts?.labId ?? ''), eve.getTenantId())
     return { ok: true, data: true }
   })
   ipcMain.handle('traffic:stop', () => {
@@ -807,8 +807,8 @@ function registerIpc(): void {
     if (entry) entry.win.hide()
     mainWindow?.webContents.send('capsule:upsert', {
       id: captureCapsuleId(entry?.key || 'general'),
-      label: entry?.label ? `抓包 · ${entry.label}` : '抓包',
-      hint: '抓包窗口已缩小'
+      label: entry?.label ? `报文捕获 · ${entry.label}` : '报文捕获',
+      hint: '报文捕获已缩小'
     })
     return { ok: true, data: true }
   })
@@ -817,7 +817,7 @@ function registerIpc(): void {
     if (!entry) return
     mainWindow?.webContents.send('capsule:upsert', {
       id: captureCapsuleId(entry.key),
-      label: `抓包 · ${entry.label}`,
+      label: `报文捕获 · ${entry.label}`,
       hint: String(hint || '已打开')
     })
   })
@@ -825,7 +825,7 @@ function registerIpc(): void {
     const key = String(capsuleId || 'capture:general').replace(/^capture:/, '')
     const entry = captureWindows.get(key)
     if (!entry || entry.win.isDestroyed()) {
-      return { ok: false, error: { kind: 'fail', message: '抓包窗口已关闭' } }
+      return { ok: false, error: { kind: 'fail', message: '报文捕获窗口已关闭' } }
     }
     mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
     if (entry.win.isMinimized()) entry.win.restore()

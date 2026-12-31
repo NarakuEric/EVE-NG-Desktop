@@ -91,6 +91,13 @@ onBeforeUnmount(() => {
 })
 
 watch(
+  () => workspace.snapshot?.meta?.id,
+  (labId) => {
+    if (!isConsoleWindow && !isCaptureWindow && labId) void useTrafficStore().sync()
+  }
+)
+
+watch(
   () => [workspace.labPath, workspace.snapshot] as const,
   ([labPath, snapshot]) => {
     if (!isConsoleWindow && !isCaptureWindow) {

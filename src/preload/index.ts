@@ -66,7 +66,7 @@ const api: EveBridge = {
     }
   },
   traffic: {
-    start: () => ipcRenderer.invoke('traffic:start'),
+    start: (opts) => ipcRenderer.invoke('traffic:start', opts),
     stop: () => ipcRenderer.invoke('traffic:stop'),
     filters: (labPath) => ipcRenderer.invoke('traffic:filters', labPath),
     addFilter: (labPath, input) => ipcRenderer.invoke('traffic:add-filter', labPath, input),

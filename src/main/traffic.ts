@@ -25,11 +25,15 @@ export class TrafficManager {
   private owner: WebContents | null = null
   private restartTimer: NodeJS.Timeout | null = null
   private stopped = true
+  private labId = ''
+  private tenantId = ''
 
-  start(eve: EveClient, owner: WebContents): void {
+  start(eve: EveClient, owner: WebContents, labId = '', tenantId = ''): void {
     this.stop()
     this.stopped = false
     this.owner = owner
+    this.labId = labId
+    this.tenantId = tenantId
     this.connect(eve)
   }
 
@@ -42,7 +46,10 @@ export class TrafficManager {
       const u = new URL(base)
       u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'
       u.pathname = '/traffic-ws'
-      u.search = ''
+      const params = new URLSearchParams()
+      if (this.labId) params.set('lab_id', this.labId)
+      if (this.tenantId) params.set('tenant_id', this.tenantId)
+      u.search = params.toString()
       wsUrl = u.toString()
     } catch {
       return

@@ -84,7 +84,7 @@ try {
   log('运行中节点控制台：', consoleUrl)
 
   // 打开应用内抓包
-  await page.locator('.inspector .action-grid .el-button', { hasText: '抓包' }).click()
+  await page.locator('.inspector .action-grid .el-button', { hasText: '报文捕获' }).click()
   await page.waitForSelector('.capture-agent-dialog', { timeout: 10000 })
   await page.waitForSelector('.capture-agent-dialog .capx-badge.ok', { timeout: 15000 })
   const badge = (await page.locator('.capture-agent-dialog .capx-badge').innerText()).replace(/\s+/g, ' ')
@@ -99,9 +99,9 @@ try {
   )
   await page.waitForTimeout(700)
 
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始捕获' }).click()
   await page.waitForFunction(
-    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('抓包中'),
+    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('捕获中'),
     null,
     { timeout: 15000 }
   )
@@ -163,7 +163,7 @@ try {
   await page.screenshot({ path: join(outDir, '57-app-capture-live.png') })
 
   // 停止抓包
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止捕获' }).click()
   await page.waitForFunction(
     () => (document.querySelector('.capture-agent-dialog .capx-state')?.textContent || '').includes('已结束'),
     null,

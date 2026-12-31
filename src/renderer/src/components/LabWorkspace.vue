@@ -529,8 +529,8 @@ function onMore(command: string | number | object): void {
 :deep(.inspector-floating) {
   position: fixed !important;
   z-index: 50;
-  width: 310px;
-  max-height: min(82vh, 720px);
+  width: 290px;
+  max-height: min(72vh, 600px);
   overflow-y: auto;
   border-radius: 14px;
   border: 1px solid var(--line);

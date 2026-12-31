@@ -571,7 +571,7 @@ export interface EveBridge {
     onEvent: (cb: (event: CaptureStreamEvent) => void) => () => void
   }
   traffic: {
-    start: () => Promise<ApiResult<boolean>>
+    start: (opts?: { labId?: string }) => Promise<ApiResult<boolean>>
     stop: () => Promise<ApiResult<boolean>>
     filters: (labPath: string) => Promise<ApiResult<TrafficFilterInfo[]>>
     addFilter: (labPath: string, input: TrafficFilterInput) => Promise<ApiResult<string>>

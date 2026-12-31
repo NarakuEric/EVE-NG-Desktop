@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.4.1** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.0）
+## 功能（v1.4.1）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、eml 论坛、hbugs001）。
@@ -64,7 +64,7 @@
   - **报文重放**：选中报文在详情栏点「重放」，选择目标接口（运行中节点的接口，默认抓包接口）后把原始帧（源/目的 MAC、IP、载荷保持原样）通过 AF_PACKET 注入该接口对应的 tap；结果提示字节数与 tap 名。
   - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；抓包弹窗支持拖动，并可缩小到右下角胶囊（抓包继续运行）。
 - **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
-- **线缆流量方向与过滤规则**：「更多 → 流量过滤规则」可按 EVE Pro `/filter` 接口增删改查并激活 BPF/显示过滤规则，激活后不打开抓包窗口也能由 `/traffic-ws` 驱动线缆流光；画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用应用内抓包的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。开始抓包时会自动开启「流量」开关并跨窗口同步；在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。未打开抓包时，若 EVE 端已配置流量洞察过滤规则，`/traffic-ws` 也会独立驱动流光。
+- **线缆流量方向与过滤规则**：「更多 → 流量过滤规则」可按 EVE Pro `/filter` 接口增删改查并激活 BPF/显示过滤规则，激活后不打开报文捕获窗口也能由 `/traffic-ws` 驱动线缆流光；画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用报文捕获窗口的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。开始捕获时会自动开启「流量」开关并跨窗口同步；在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。未打开报文捕获时，若 EVE 端已配置流量洞察过滤规则，`/traffic-ws` 也会独立驱动流光。
 - **无线覆盖（只读可视化）**：画布工具栏「无线」开关按 CML 路径损耗模型（RSSI = 20 − (40 + 30·log10(d))，0.5 m/画布单位）在运行中的 AP 模板节点周围绘制核心 / 中 / 外环（外环约 430px，单一固定半径），并在 STA 节点旁显示最佳关联 AP 的 RSSI 与区域；**不会自动改写 EVE 实验连线**。
 - **会话超时自动续期**：EVE 返回 `90001` / `401`（会话自然超时）且已保存密码时自动重新登录并重试一次；账号被其他终端顶掉（`412` / `90014`）不自动重登，中文提示回到登录页。
 - **不做的**：不新建/删除节点与网络、不修改连线与节点配置，不修改 EVE 里的逻辑拓扑图片与热点（只写回节点/可见网络坐标）。
@@ -119,10 +119,12 @@ API 客户端在登录时使用 `proxy: false` 直连填写的服务器地址，
 `scripts/` 下的脚本用 Playwright 驱动构建后的应用完成真实界面验证，截图输出到 `logs/`（已被 `.gitignore` 忽略）：
 
 ```bash
+EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-v9-filters.mjs
 EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-v8.mjs
 ```
 
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v8.mjs`：v1.4.0 综合真机回归（文案、每节点独立抓包窗口与胶囊、过滤规则/启动配置管理对话框、顶号后抓包自动续期）
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v9-filters.mjs`：v1.4.1 过滤规则真机回归（验证 `/traffic-ws?lab_id=...&tenant_id=...` 命中与线缆按规则颜色着色）
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v8.mjs`：v1.4.0 综合真机回归（文案、每节点独立报文捕获窗口与胶囊、管理对话框、顶号后续期）
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-graph-consoles.mjs`：真实 RDP（Guacamole + 主进程自签证书代理）与 VNC（noVNC + RFB 透传）节点桌面连接，以及线缆流量方向 SVG 覆盖层渲染。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-ui-polish.mjs`：单关闭按钮、默认根目录、登录页文案与四套主题侧栏配色。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-vnc.mjs`：本地 mock RFB 服务验证主进程 WS ↔ RFB 透传与握手。

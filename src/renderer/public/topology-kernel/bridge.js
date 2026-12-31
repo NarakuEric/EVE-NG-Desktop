@@ -556,6 +556,8 @@
       applyTraffic(data)
     } else if (data.type === 'wireless') {
       applyWireless(data)
+    } else if (data.type === 'fit') {
+      if (typeof fit === 'function') fit()
     }
   })
 

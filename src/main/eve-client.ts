@@ -135,6 +135,11 @@ export class EveClient {
     return run
   }
   private consoleMode: ConsoleMode = 'direct'
+  private currentTenant = ''
+
+  getTenantId(): string {
+    return this.currentTenant
+  }
 
   getConsoleMode(): ConsoleMode {
     return this.consoleMode
@@ -386,6 +391,7 @@ export class EveClient {
           this.loggedIn = false
           return auth
         }
+        this.currentTenant = String(auth.data?.tenant ?? '')
         return { ok: true, data: { ...auth.data, username: auth.data.username || user } }
       } catch (err) {
         return { ok: false, error: { kind: 'network', message: err instanceof Error ? err.message : String(err) } }

@@ -70,8 +70,8 @@ export const useUiStore = defineStore('ui', {
       window.eve.captureWindow.close()
     },
     openNodeCard(x: number, y: number): void {
-      const cardW = 310
-      const cardH = Math.min(window.innerHeight * 0.82, 720)
+      const cardW = 290
+      const cardH = Math.min(window.innerHeight * 0.72, 600)
       let left = x + 24
       if (left + cardW + 16 > window.innerWidth) left = x - cardW - 24
       const top = Math.max(12, Math.min(y - 28, window.innerHeight - cardH - 16))

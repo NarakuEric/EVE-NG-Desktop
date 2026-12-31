@@ -55,15 +55,6 @@ const resourceText = computed(() => {
   return parts.join(' · ')
 })
 
-const portText = computed(() => {
-  const n = node.value
-  if (!n) return ''
-  const parts: string[] = []
-  if (Number(n.ethernet ?? 0) > 0) parts.push(`以太网口 ${n.ethernet}`)
-  if (Number(n.serial ?? 0) > 0) parts.push(`串口 ${n.serial}`)
-  return parts.length ? parts.join(' · ') : '—'
-})
-
 const consoleSupported = computed(() => {
   const current = node.value
   if (!current) return false
@@ -113,7 +104,7 @@ function openCapture(): void {
   const current = node.value
   if (!current) return
   if (current.status !== 2) {
-    ElMessage.info('节点尚未运行，启动后再抓包')
+    ElMessage.info('节点尚未运行，启动后再捕获')
     return
   }
   ui.openCapture(current.id, current.name)
@@ -210,8 +201,8 @@ async function openConsole(): Promise<void> {
         >
           打开控制台
         </el-button>
-        <el-button :icon="Aim" :disabled="node.status !== 2" title="为该节点单独打开抓包窗口" @click="openCapture">
-          新建抓包
+        <el-button :icon="Aim" :disabled="node.status !== 2" title="为该节点单独打开报文捕获窗口" @click="openCapture">
+          新建报文捕获
         </el-button>
         <el-button
           :icon="Download"
@@ -248,10 +239,6 @@ async function openConsole(): Promise<void> {
           <div class="info-row">
             <dt>资源</dt>
             <dd>{{ resourceText || '—' }}</dd>
-          </div>
-          <div class="info-row">
-            <dt>接口</dt>
-            <dd>{{ portText }}</dd>
           </div>
           <div class="info-row">
             <dt>启动配置</dt>
@@ -325,7 +312,7 @@ async function openConsole(): Promise<void> {
   flex: none;
   height: 100%;
   overflow-y: auto;
-  padding: 20px 18px 24px;
+  padding: 14px 14px 16px;
   background: var(--panel);
   border-left: 1px solid var(--line);
 }
@@ -335,7 +322,7 @@ async function openConsole(): Promise<void> {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .node-id {
@@ -346,8 +333,8 @@ async function openConsole(): Promise<void> {
 }
 
 .node-icon {
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
   flex: none;
   border-radius: 13px;
   display: grid;
@@ -359,8 +346,8 @@ async function openConsole(): Promise<void> {
   font-weight: 600;
 
   img {
-    max-width: 34px;
-    max-height: 34px;
+    max-width: 28px;
+    max-height: 28px;
     object-fit: contain;
   }
 }
@@ -369,7 +356,7 @@ async function openConsole(): Promise<void> {
   min-width: 0;
 
   h2 {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--text);
     line-height: 1.35;
@@ -409,8 +396,8 @@ async function openConsole(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--panel-2);
@@ -452,15 +439,15 @@ async function openConsole(): Promise<void> {
 .action-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 6px;
+  margin-bottom: 12px;
 
   :deep(.el-button) {
     margin-left: 0;
     width: 100%;
-    height: 36px;
-    border-radius: 9px;
-    font-size: 12.5px;
+    height: 32px;
+    border-radius: 8px;
+    font-size: 12px;
   }
 
   :deep(.el-button:last-child) {
@@ -469,14 +456,14 @@ async function openConsole(): Promise<void> {
 }
 
 .info-block {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 
   h3 {
     font-size: 11.5px;
     letter-spacing: 1.6px;
     font-weight: 600;
     color: var(--text-3);
-    margin-bottom: 8px;
+    margin-bottom: 4px;
   }
 }
 
@@ -491,12 +478,12 @@ async function openConsole(): Promise<void> {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 9px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line-soft);
 
   dt {
     flex: none;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--text-3);
   }
 

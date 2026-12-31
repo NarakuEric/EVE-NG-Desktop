@@ -142,7 +142,7 @@ try {
   log('节点卡片空白点击关闭：通过')
 
   // 4) 抓包独立窗口 + 控制台独立窗口双屏共存（不手动开启「流量」，验证开始抓包自动联动）
-  await page.locator('.canvas-toolbar .tool-btn', { hasText: '抓包' }).click()
+  await page.locator('.canvas-toolbar .tool-btn', { hasText: '报文捕获' }).click()
   await page.waitForTimeout(1200)
   const captureWin = app.windows().find((w) => w !== page)
   assert(captureWin, '抓包独立窗口未打开')
@@ -171,7 +171,7 @@ try {
   const ifaces = await captureWin.locator('.el-select-dropdown__item:visible').allInnerTexts()
   log('AR1 接口：', ifaces)
   await captureWin.locator('.el-select-dropdown__item:visible', { hasText: 'GE0/0/1' }).first().click()
-  await captureWin.getByRole('button', { name: '开始抓包' }).click()
+  await captureWin.getByRole('button', { name: '开始捕获' }).click()
   await sleep(1200)
   log('抓包状态：', (await captureWin.locator('.capx-status').innerText().catch(() => '')).replace(/\s+/g, ' '))
   log('抓包窗口消息：', await captureWin.locator('.el-message').allInnerTexts())
@@ -243,11 +243,11 @@ try {
   // 6) 抓包窗口缩小到胶囊，控制台仍可操作，随后还原
   await captureWin.locator('.capx-min').first().click()
   await sleep(500)
-  assert((await page.locator('.dock-capsule .capsule-pill', { hasText: '抓包' }).count()) === 1, '抓包胶囊未出现')
+  assert((await page.locator('.dock-capsule .capsule-pill', { hasText: '报文捕获' }).count()) === 1, '抓包胶囊未出现')
   assert(await consoleWin.locator('body').isVisible(), '控制台窗口受抓包最小化影响')
-  await page.locator('.dock-capsule .capsule-pill', { hasText: '抓包' }).click()
+  await page.locator('.dock-capsule .capsule-pill', { hasText: '报文捕获' }).click()
   await sleep(500)
-  assert((await page.locator('.dock-capsule .capsule-pill', { hasText: '抓包' }).count()) === 0, '抓包窗口未从胶囊还原')
+  assert((await page.locator('.dock-capsule .capsule-pill', { hasText: '报文捕获' }).count()) === 0, '抓包窗口未从胶囊还原')
   await page.screenshot({ path: join(outDir, '90-v7-traffic-overlay.png') })
   await captureWin.screenshot({ path: join(outDir, '91-v7-capture-window.png') })
   await consoleWin.screenshot({ path: join(outDir, '92-v7-console-window.png') })

@@ -137,3 +137,15 @@
 | P-27 | 「应用内抓包」「混合」等文案 | `CaptureDialog.vue`、`NodeInspector.vue`、`LabWorkspace.vue`、`AboutDialog.vue`、`TopologyCanvas.vue` | 标题改「抓包 · 节点 · 接口」、按钮改「新建抓包」、启动配置不统一时仅显示「启动配置」 |
 
 验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v8-api.mjs`（临时实验验证过滤规则与配置集接口）、`smoke-v8.mjs`（多抓包窗口/胶囊/对话框/顶号后抓包续期）、`smoke-v7.mjs`、`smoke-update.mjs`、`smoke-ui-polish.mjs`、`smoke-graph-consoles.mjs` 全部通过。
+
+## 十三、v1.4.1 复核与界面细节修正
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-28 | 已配置并激活 EVE 过滤规则却无线缆流光 | `main/traffic.ts`、`main/eve-client.ts`、`main/index.ts`、`preload/index.ts`、`stores/traffic.ts`、`App.vue` | EVE `/traffic-ws` 需 `?lab_id=<uuid>&tenant_id=<tid>` 才推送当前实验命中；补齐参数并在实验 UUID 到达时重连。真机验证 `icmp` 规则命中并渲染 `#ef6529` 流光 |
+| P-29 | 「抓包」文案不够贴切 | `CaptureDialog.vue`、`NodeInspector.vue`、`TopologyCanvas.vue`、`main/index.ts`、`AboutDialog.vue`、`TrafficFilterDialog.vue` | 统一改为「报文捕获」/「新建报文捕获」/「开始捕获」/「停止捕获」 |
+| P-30 | 窗口最大化后拓扑偏右 | `topology-kernel/bridge.js`、`TopologyCanvas.vue` | 新增 `fit` 消息与 `ResizeObserver`，容器尺寸变化后自动重新居中适配 |
+| P-31 | 捕获工具栏换行、接口首次不显示、两个最小化按钮重复 | `CaptureDialog.vue` | 导出 pcap 移至状态栏且工具栏单行；等待实验状态同步后补选接口；合并窗口最小化为「缩小到右下角胶囊」一个按钮 |
+| P-32 | 节点卡片过大且「接口」行无意义 | `NodeInspector.vue`、`LabWorkspace.vue`、`stores/ui.ts` | 删除「接口」行，收紧卡片宽度/高度/行距 |
+
+验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v9-filters.mjs`（真实规则命中与着色）、`smoke-v8.mjs`、`smoke-v7.mjs`、`smoke-update.mjs`、`smoke-ui-polish.mjs` 全部通过。

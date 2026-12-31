@@ -210,7 +210,9 @@ export const useTrafficStore = defineStore('traffic', {
         this.matches = matches
         this.version += 1
       })
-      await window.eve.traffic.start().catch(() => undefined)
+      await window.eve
+        .traffic.start(workspace.snapshot?.meta?.id ? { labId: String(workspace.snapshot.meta.id) } : undefined)
+        .catch(() => undefined)
       const labPath = workspace.labPath
       const [filters, nodes] = await Promise.all([
         window.eve.traffic.filters(labPath),

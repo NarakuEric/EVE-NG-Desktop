@@ -76,7 +76,7 @@ const visible = computed({
 })
 
 function capsuleHint(): string {
-  return capturing.value ? `${packets.value.length} 包 · 抓包中` : '抓包窗口已缩小'
+  return capturing.value ? `${packets.value.length} 包 · 捕获中` : '报文捕获已缩小'
 }
 
 function syncCapsule(): void {
@@ -87,7 +87,7 @@ function syncCapsule(): void {
   if (!ui.captureDialogVisible) return
   capsule.upsert({
     id: 'capture',
-    label: '抓包',
+    label: '报文捕获',
     hint: capsuleHint()
   })
 }
@@ -95,10 +95,6 @@ function syncCapsule(): void {
 function minimizeCapture(): void {
   ui.minimizeCapture()
   syncCapsule()
-}
-
-function minimizeWindow(): void {
-  window.eve.window.minimize()
 }
 
 function closeWindow(): void {
@@ -445,7 +441,7 @@ async function doReplay(): Promise<void> {
         ifaceId: target?.ifaceId
       })
     )
-    const where = target ? `${target.nodeName} · ${target.ifaceName}` : session.value?.nodeName || '抓包接口'
+    const where = target ? `${target.nodeName} · ${target.ifaceName}` : session.value?.nodeName || '捕获接口'
     ElMessage.success(`已重放 #${pkt.n}（${res.sent} 字节）到 ${where}（${res.tap}）`)
     replayVisible.value = false
   } catch (err) {
@@ -467,7 +463,7 @@ function handleEvent(event: CaptureStreamEvent): void {
     return
   }
   if (event.type === 'error') {
-    errorText.value = event.message || '抓包通道错误'
+    errorText.value = event.message || '捕获通道错误'
     capturing.value = false
     streamConnected.value = false
     stopping.value = false
@@ -481,7 +477,7 @@ function handleEvent(event: CaptureStreamEvent): void {
     lastStats.value = event.stats ?? null
     if (event.stats?.packets !== undefined) received.value = Math.max(received.value, event.stats.packets)
     if (!endReason.value.includes('已停止') && !endReason.value.includes('窗口已关闭')) {
-      ElMessage.warning(`抓包结束：${endReason.value}`)
+      ElMessage.warning(`捕获结束：${endReason.value}`)
     }
     return
   }
@@ -552,7 +548,7 @@ async function startCapture(): Promise<void> {
   const labId = workspace.snapshot?.meta.id
   if (!node || !iface || starting.value || capturing.value || !workspace.labPath) return
   if (!labId) {
-    ElMessage.error('当前实验缺少 EVE 实验 ID（lab UUID），无法定位抓包接口')
+    ElMessage.error('当前实验缺少 EVE 实验 ID（lab UUID），无法定位捕获接口')
     return
   }
   resetCaptureState()
@@ -574,7 +570,7 @@ async function startCapture(): Promise<void> {
     capturing.value = true
     stopping.value = false
     streamConnected.value = false
-    // 开始抓包时同步开启线缆流量展示，无需再手动点「流量」
+    // 开始捕获时同步开启线缆流量展示，无需再手动点「流量」
     if (!traffic.enabled) await traffic.toggle()
     void loadLabIfaces()
     nextTick(() => {
@@ -660,7 +656,7 @@ watch(
       const preset = ui.capturePresetNodeId
       const hit = preset !== null && runningNodes.value.some((node) => node.id === preset)
       selectedNodeId.value = hit ? preset : (runningNodes.value[0]?.id ?? null)
-      void loadInterfaces(selectedNodeId.value)
+      if (workspace.labPath) void loadInterfaces(selectedNodeId.value)
       void loadLabIfaces()
       void checkHealth()
       nextTick(() => {
@@ -697,6 +693,8 @@ watch(
           ? preset
           : runningNodes.value[0].id
       void loadInterfaces(selectedNodeId.value)
+    } else if (selectedNodeId.value !== null && !interfaces.value.length && workspace.labPath) {
+      void loadInterfaces(selectedNodeId.value)
     }
     void loadLabIfaces()
   },
@@ -705,8 +703,16 @@ watch(
 
 watch(
   () => workspace.labPath,
-  () => {
-    if (active.value && !props.standalone) ui.closeCapture()
+  (labPath) => {
+    if (!active.value) return
+    if (!props.standalone) {
+      ui.closeCapture()
+      return
+    }
+    // 主窗口状态同步到达时补选节点与接口（避免首次打开时接口列表为空）
+    if (labPath && selectedNodeId.value !== null && !interfaces.value.length) {
+      void loadInterfaces(selectedNodeId.value)
+    }
   }
 )
 
@@ -717,7 +723,7 @@ function applyWindowInit(init: CaptureWindowInit | null): void {
   ui.capturePresetNodeId = init.presetNodeId ?? null
   if (init.presetNodeId) {
     selectedNodeId.value = init.presetNodeId
-    void loadInterfaces(init.presetNodeId)
+    if (workspace.labPath) void loadInterfaces(init.presetNodeId)
     if (init.presetIfaceId) selectedIfaceId.value = init.presetIfaceId
   }
 }
@@ -769,7 +775,7 @@ const previewLabel = computed(() => {
       <div class="capx-head">
         <div class="capx-title">
           <span class="capx-dot" :class="{ live: capturing }" aria-hidden="true"></span>
-          <b>抓包</b>
+          <b>报文捕获</b>
           <span v-if="captureTargetLabel" class="capx-target">{{ captureTargetLabel }}</span>
           <span v-if="agentHealth" class="capx-badge ok">
             capture-agent {{ agentHealth.version }} · {{ agentHealth.tcpdumpVersion || 'tcpdump' }}
@@ -793,7 +799,7 @@ const previewLabel = computed(() => {
             text
             circle
             :icon="standalone ? Bottom : Minus"
-            title="缩小到右下角胶囊（抓包继续）"
+            title="缩小到右下角胶囊（捕获继续）"
             @click="minimizeCapture"
           />
           <template v-if="standalone">
@@ -801,16 +807,8 @@ const previewLabel = computed(() => {
               class="capx-min"
               text
               circle
-              :icon="Minus"
-              title="最小化窗口"
-              @click="minimizeWindow"
-            />
-            <el-button
-              class="capx-min"
-              text
-              circle
               :icon="Close"
-              title="关闭抓包窗口"
+              title="关闭报文捕获窗口"
               @click="closeWindow"
             />
           </template>
@@ -873,7 +871,7 @@ const previewLabel = computed(() => {
           spellcheck="false"
           :disabled="capturing || starting"
           placeholder="BPF 过滤：icmp、tcp port 179"
-          title="开始抓包前生效（tcpdump 语法）"
+          title="开始捕获前生效（tcpdump 语法）"
         />
 
         <el-button
@@ -885,7 +883,7 @@ const previewLabel = computed(() => {
           :disabled="!canStart"
           @click="startCapture"
         >
-          开始抓包
+          开始捕获
         </el-button>
         <el-button
           v-else
@@ -895,7 +893,7 @@ const previewLabel = computed(() => {
           :loading="stopping"
           @click="stopCapture"
         >
-          停止抓包
+          停止捕获
         </el-button>
         <el-button
           size="small"
@@ -907,25 +905,15 @@ const previewLabel = computed(() => {
           {{ pausedDisplay ? '继续显示' : '暂停显示' }}
         </el-button>
         <el-button size="small" :icon="Delete" :disabled="!packets.length" @click="clearPackets">清空</el-button>
-        <el-button
-          size="small"
-          :icon="Download"
-          :loading="exporting"
-          :disabled="!activeSessionId || received === 0"
-          title="把当前已捕获的完整报文导出为 pcap（可用 Wireshark 打开）"
-          @click="exportPcap"
-        >
-          导出 pcap
-        </el-button>
       </div>
 
       <div v-if="ifaceError" class="capx-inline-error">{{ ifaceError }}</div>
       <div v-if="!runningNodes.length" class="capx-inline-hint">
-        当前实验没有运行中的节点，请先启动节点后再抓包。
+        当前实验没有运行中的节点，请先启动节点后再捕获。
       </div>
 
       <div class="capx-status">
-        <span v-if="capturing" class="capx-state live"><i></i>{{ streamConnected ? '抓包中' : '连接抓包通道…' }}</span>
+        <span v-if="capturing" class="capx-state live"><i></i>{{ streamConnected ? '捕获中' : '连接捕获通道…' }}</span>
         <span v-else-if="endReason" class="capx-state ended">已结束：{{ endReason }}</span>
         <span v-else class="capx-state idle">未开始</span>
         <span v-if="session" class="capx-meta">
@@ -937,9 +925,19 @@ const previewLabel = computed(() => {
           <template v-if="filteredPackets.length !== packets.length"> · 匹配 <b>{{ filteredPackets.length }}</b></template>
           · 速率 <b>{{ rateText }}</b>
         </span>
-        <span v-if="pausedDisplay" class="capx-pause">已暂停显示（抓包继续）</span>
+        <span v-if="pausedDisplay" class="capx-pause">已暂停显示（捕获继续）</span>
         <span v-if="lastStats?.dropped" class="capx-pause">推送丢弃 {{ lastStats.dropped }} 包</span>
         <span v-if="errorText" class="capx-error">{{ errorText }}</span>
+        <el-button
+          size="small"
+          :icon="Download"
+          :loading="exporting"
+          :disabled="!activeSessionId || received === 0"
+          title="把当前已捕获的完整报文导出为 pcap（可用 Wireshark 打开）"
+          @click="exportPcap"
+        >
+          导出 pcap
+        </el-button>
       </div>
 
       <div class="capx-filter">
@@ -982,7 +980,7 @@ const previewLabel = computed(() => {
                 ? '没有匹配当前过滤条件的报文'
                 : capturing
                   ? '正在等待报文…（在节点控制台里 ping / 触发协议流量即可看到）'
-                  : '开始抓包后，这里会实时显示捕获到的报文'
+                  : '开始捕获后，这里会实时显示捕获到的报文'
             }}
           </div>
           <div v-else class="capx-spacer" :style="{ height: `${filteredPackets.length * ROW_H}px` }">
@@ -1022,7 +1020,7 @@ const previewLabel = computed(() => {
 
     <template #footer>
       <div class="capx-foot">
-        <span class="capx-foot-note">capture-agent 实时抓包 · 支持重放与追踪流</span>
+        <span class="capx-foot-note">capture-agent 实时报文捕获 · 支持重放与追踪流</span>
       </div>
     </template>
   </el-dialog>
@@ -1221,7 +1219,7 @@ const previewLabel = computed(() => {
 .capx-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 7px;
 
   :deep(.el-button) {
@@ -1231,7 +1229,9 @@ const previewLabel = computed(() => {
 }
 
 .capx-bpf {
-  width: 268px;
+  flex: 1;
+  min-width: 140px;
+  width: auto;
 
   :deep(.el-input__inner) {
     font-family: var(--font-mono);
@@ -1256,6 +1256,11 @@ const previewLabel = computed(() => {
   gap: 10px;
   font-size: 11.5px;
   color: var(--text-2);
+
+  :deep(.el-button) {
+    margin-left: auto;
+    flex: none;
+  }
   padding: 6px 10px;
   border-radius: 9px;
   background: var(--panel-2);

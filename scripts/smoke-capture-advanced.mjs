@@ -169,7 +169,7 @@ try {
   assert(frame, '未找到拓扑内核 iframe')
   await frame.locator('.topology-node:not(.topology-network)').first().click()
   await page.waitForSelector('.inspector .action-grid', { timeout: 8000 })
-  await page.locator('.inspector .action-grid .el-button', { hasText: '抓包' }).click()
+  await page.locator('.inspector .action-grid .el-button', { hasText: '报文捕获' }).click()
   await page.waitForSelector('.capture-agent-dialog', { timeout: 10000 })
   await page.waitForSelector('.capture-agent-dialog .capx-badge.ok', { timeout: 15000 })
   const badge = (await page.locator('.capture-agent-dialog .capx-badge').innerText()).replace(/\s+/g, ' ')
@@ -187,9 +187,9 @@ try {
   // ---------- Phase A：BPF = icmp ----------
   const bpfInput = page.locator('.capture-agent-dialog .capx-bpf input')
   await bpfInput.fill('icmp')
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始捕获' }).click()
   await page.waitForFunction(
-    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('抓包中'),
+    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('捕获中'),
     null,
     { timeout: 15000 }
   )
@@ -277,7 +277,7 @@ try {
   await page.waitForTimeout(300)
 
   // 停止抓包并导出 pcap
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止捕获' }).click()
   await page.waitForFunction(
     () => (document.querySelector('.capture-agent-dialog .capx-state')?.textContent || '').includes('已结束'),
     null,
@@ -294,7 +294,7 @@ try {
 
   // ---------- Phase B：非法 BPF + 深层协议树 + 追踪流 ----------
   await bpfInput.fill('tcp and port (((')
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始捕获' }).click()
   await page.waitForTimeout(900)
   const errText = (await page.locator('.capture-agent-dialog .capx-status').innerText()).replace(/\s+/g, ' ')
   const liveAfterBad = (await page.locator('.capture-agent-dialog .capx-state.live').count()) > 0
@@ -303,9 +303,9 @@ try {
   assert(/BPF/.test(errText) || /BPF/.test(await page.locator('body').innerText()), '未提示 BPF 过滤器错误')
 
   await bpfInput.fill('udp or tcp')
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '开始捕获' }).click()
   await page.waitForFunction(
-    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('抓包中'),
+    () => (document.querySelector('.capture-agent-dialog .capx-state.live')?.textContent || '').includes('捕获中'),
     null,
     { timeout: 15000 }
   )
@@ -391,7 +391,7 @@ try {
   await page.waitForTimeout(300)
 
   // 停止抓包并关闭
-  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止抓包' }).click()
+  await page.locator('.capture-agent-dialog .capx-toolbar .el-button', { hasText: '停止捕获' }).click()
   await page.waitForFunction(
     () => (document.querySelector('.capture-agent-dialog .capx-state')?.textContent || '').includes('已结束'),
     null,
