@@ -13,7 +13,7 @@ import { detectVendorFromImage } from '@shared/term-highlight'
 import { consoleConnectKindOf } from '@shared/console'
 import { useSessionStore } from '@/stores/session'
 import { useTrafficStore } from '@/stores/traffic'
-import { buildWirelessOverlay } from '@shared/wireless'
+import { buildWirelessOverlay, type WirelessScale } from '@shared/wireless'
 import LogicalTopologyView from './LogicalTopologyView.vue'
 
 const workspace = useWorkspaceStore()
@@ -33,11 +33,26 @@ const showLabels = ref(true)
 const LOCK_KEY = 'eve-desktop.topologyLocks.v1'
 const locked = ref(false)
 const WIRELESS_KEY = 'eve-desktop.wirelessCoverage.v1'
+const WIRELESS_SCALE_KEY = 'eve-desktop.wirelessScale.v1'
 const wirelessEnabled = ref(false)
+const wirelessScale = ref<WirelessScale>('normal')
 try {
   wirelessEnabled.value = localStorage.getItem(WIRELESS_KEY) === '1'
+  const savedScale = localStorage.getItem(WIRELESS_SCALE_KEY)
+  if (savedScale === 'compact' || savedScale === 'normal' || savedScale === 'wide') {
+    wirelessScale.value = savedScale
+  }
 } catch {
   /* 忽略 */
+}
+function setWirelessScale(scale: WirelessScale): void {
+  wirelessScale.value = scale
+  try {
+    localStorage.setItem(WIRELESS_SCALE_KEY, scale)
+  } catch {
+    /* 忽略 */
+  }
+  postWireless()
 }
 function toggleWireless(): void {
   wirelessEnabled.value = !wirelessEnabled.value
@@ -137,7 +152,8 @@ function postWireless(): void {
           template: n.template,
           icon: n.icon,
           image: n.image
-        }))
+        })),
+        wirelessScale.value
       )
     : { coverages: [], signals: [] }
   post({ type: 'wireless', enabled: wirelessEnabled.value, ...overlay })
@@ -166,6 +182,8 @@ function onMessage(event: MessageEvent): void {
     id?: number
     left?: number
     top?: number
+    x?: number
+    y?: number
     message?: string
   } | null
   if (!data || data.source !== 'eve-topology') return
@@ -196,6 +214,12 @@ function onMessage(event: MessageEvent): void {
       if (typeof data.id === 'number') {
         workspace.selectNode(data.id)
         void openConsole(data.id)
+      }
+      break
+    case 'node-contextmenu':
+      if (typeof data.id === 'number') {
+        workspace.selectNode(data.id)
+        ui.openNodeCard(Number(data.x) || 0, Number(data.y) || 0)
       }
       break
     case 'node-moved':
@@ -440,6 +464,17 @@ defineExpose({ fit })
       >
         无线
       </el-button>
+      <el-select
+        v-if="wirelessEnabled"
+        class="wireless-scale"
+        :model-value="wirelessScale"
+        size="small"
+        @update:model-value="setWirelessScale($event as WirelessScale)"
+      >
+        <el-option label="紧凑" value="compact" />
+        <el-option label="标准" value="normal" />
+        <el-option label="开阔" value="wide" />
+      </el-select>
       <el-button
         class="tool-btn"
         :class="{ active: traffic.enabled }"
@@ -456,10 +491,6 @@ defineExpose({ fit })
       <span class="legend-item"><i class="status-dot st-2"></i>运行中</span>
       <span class="legend-item"><i class="status-dot st-1"></i>启动中</span>
       <span class="legend-item"><i class="status-dot"></i>已停止</span>
-      <template v-if="showLabels">
-        <span class="legend-item iface-legend serial"><i class="iface-dot"></i>Serial</span>
-        <span class="legend-item iface-legend pos"><i class="iface-dot"></i>POS</span>
-      </template>
     </div>
 
     <LogicalTopologyView v-if="layout.mode === 'pictures' && snapshot" />
@@ -603,6 +634,16 @@ defineExpose({ fit })
   }
 }
 
+.wireless-scale {
+  width: 74px;
+
+  :deep(.el-select__wrapper) {
+    min-height: 26px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px var(--line) inset;
+  }
+}
+
 .canvas-toolbar {
   position: absolute;
   top: 14px;
@@ -674,19 +715,6 @@ defineExpose({ fit })
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .iface-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-    border: 1.5px solid #6d28d9;
-    background: #ede9fe;
-  }
-
-  .iface-legend.pos .iface-dot {
-    border-color: #c2410c;
-    background: #ffedd5;
   }
 
 }

@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.1.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.2.0', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -290,7 +290,6 @@ function openRepo(): void {
             {{ update.checking ? '检查中…' : '重新检查' }}
           </el-button>
           <el-button :icon="Link" :disabled="!update.releaseUrl" @click="openRelease">官方 Release 页面</el-button>
-          <el-button @click="visible = false">关闭</el-button>
         </div>
       </div>
     </template>

@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.1.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.2.0', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -149,7 +149,6 @@ function goUpdate(): void {
         <div class="about-actions">
           <el-button :icon="Refresh" @click="goUpdate">检查更新</el-button>
           <el-button :icon="Link" @click="open(repoUrl)">GitHub 仓库</el-button>
-          <el-button type="primary" @click="visible = false">关闭</el-button>
         </div>
       </div>
     </template>

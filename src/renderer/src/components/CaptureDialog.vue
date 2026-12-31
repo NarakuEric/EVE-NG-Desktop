@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Delete, Download, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Download, Minus, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useUiStore } from '@/stores/ui'
+import { useCapsuleStore } from '@/stores/capsule'
+import { useTrafficStore } from '@/stores/traffic'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { errorMessage, unwrap } from '@/api'
 import {
@@ -55,13 +57,30 @@ const PROTO_CHIPS = [
 ]
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const capsule = useCapsuleStore()
+const traffic = useTrafficStore()
 
 const visible = computed({
-  get: () => ui.captureDialogVisible,
+  get: () => ui.captureDialogVisible && !ui.captureMinimized,
   set: (value: boolean) => {
-    if (!value) ui.closeCapture()
+    // 缩小到胶囊时 Element Plus 会同步一次 update:modelValue(false)，此时不能真正关闭抓包
+    if (!value && !ui.captureMinimized) ui.closeCapture()
   }
 })
+
+function syncCapsule(): void {
+  if (!ui.captureDialogVisible) return
+  capsule.upsert({
+    id: 'capture',
+    label: '抓包',
+    hint: capturing.value ? `${packets.value.length} 包 · 抓包中` : '已打开'
+  })
+}
+
+function minimizeCapture(): void {
+  ui.minimizeCapture()
+  syncCapsule()
+}
 
 const runningNodes = computed(() => (workspace.snapshot?.nodes ?? []).filter((node) => node.status === 2))
 
@@ -167,6 +186,10 @@ const errorText = ref('')
 const bpfFilter = ref('')
 
 const packets = shallowRef<CapturedPacket[]>([])
+
+watch([capturing, () => packets.value.length], () => {
+  if (ui.captureMinimized) syncCapsule()
+})
 const received = ref(0)
 const pausedDisplay = ref(false)
 const follow = ref(true)
@@ -446,13 +469,17 @@ function handleEvent(event: CaptureStreamEvent): void {
     for (const item of items) {
       try {
         const raw = decodeBase64(item.data)
+        const parsed = parsePacket(raw, item.len)
+        if (selectedNodeId.value !== null && selectedIfaceId.value !== null) {
+          traffic.onCapturedPacket(selectedNodeId.value, selectedIfaceId.value, parsed)
+        }
         batch.push({
           n: item.n,
           ts: item.ts,
           len: item.len,
           wire: item.data,
           raw,
-          parsed: parsePacket(raw, item.len)
+          parsed
         })
       } catch {
         /* 单包解析失败忽略 */
@@ -602,6 +629,7 @@ watch(
         if (!rateTimer) rateTimer = setInterval(tickRate, 500)
       })
     } else {
+      capsule.remove('capture')
       stopQuietly()
       resetCaptureState()
       if (rateTimer) {
@@ -675,16 +703,26 @@ const previewLabel = computed(() => {
           <span v-else-if="healthLoading" class="capx-badge">检测 capture-agent…</span>
           <span v-else class="capx-badge bad">capture-agent 未连接</span>
         </div>
-        <el-button
-          class="capx-retry"
-          size="small"
-          :icon="Refresh"
-          :loading="healthLoading"
-          title="重新检测 capture-agent"
-          @click="checkHealth"
-        >
-          重新检测
-        </el-button>
+        <div class="capx-head-actions">
+          <el-button
+            class="capx-retry"
+            size="small"
+            :icon="Refresh"
+            :loading="healthLoading"
+            title="重新检测 capture-agent"
+            @click="checkHealth"
+          >
+            重新检测
+          </el-button>
+          <el-button
+            class="capx-min"
+            text
+            circle
+            :icon="Minus"
+            title="缩小到右下角胶囊（抓包继续）"
+            @click="minimizeCapture"
+          />
+        </div>
       </div>
     </template>
 
@@ -884,9 +922,6 @@ const previewLabel = computed(() => {
     <template #footer>
       <div class="capx-foot">
         <span class="capx-foot-note">capture-agent 实时抓包 · 支持重放与追踪流</span>
-        <div class="capx-foot-btns">
-          <el-button size="small" @click="visible = false">关闭</el-button>
-        </div>
       </div>
     </template>
   </el-dialog>
@@ -992,6 +1027,28 @@ const previewLabel = computed(() => {
     color: var(--danger-text);
     background: var(--danger-bg);
     border-color: var(--danger-line);
+  }
+}
+
+.capx-head-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 26px;
+}
+
+.capx-min {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--text-3) !important;
+
+  &:hover {
+    color: var(--text) !important;
+    background: var(--hover) !important;
   }
 }
 
@@ -1382,17 +1439,6 @@ const previewLabel = computed(() => {
   color: var(--text-3);
   line-height: 1.5;
   text-align: left;
-}
-
-.capx-foot-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
 }
 
 :deep(.el-dialog__body) {

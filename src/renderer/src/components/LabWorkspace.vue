@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Collection, Delete, Download, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useSessionStore } from '@/stores/session'
+import { useUiStore } from '@/stores/ui'
 import { errorMessage } from '@/api'
 import { configKeyOf } from '@shared/normalize'
 import type { NodeAction } from '@shared/types'
@@ -13,6 +14,7 @@ import CaptureDialog from './CaptureDialog.vue'
 
 const workspace = useWorkspaceStore()
 const session = useSessionStore()
+const ui = useUiStore()
 
 const meta = computed(() => workspace.snapshot?.meta ?? null)
 const filename = computed(() => {
@@ -64,22 +66,20 @@ const currentPresetKey = computed(() => {
 })
 
 function presetLabel(key: string): string {
-  if (key === '0') return '未配置'
-  if (key === '1') return '默认配置（无预配）'
-  if (key === 'mixed') return '混合预配'
+  if (key === '1') return '默认（Default）'
+  if (key === 'mixed') return '混合'
   const hit = configSets.value.find((item) => String(item.id) === key)
-  return hit ? hit.name : '配置集 #' + key
+  return hit ? hit.name : '启动配置 #' + key
 }
 
 const currentPresetLabel = computed(() => {
   if (presetBusy.value) return '切换中…'
-  if (!workspace.totalNodes) return '预配'
+  if (!workspace.totalNodes) return '启动配置'
   return presetLabel(currentPresetKey.value)
 })
 
 const presetItems = computed(() => [
-  { key: '0', label: '未配置' },
-  { key: '1', label: '默认配置' },
+  { key: '1', label: '默认（Default）' },
   ...configSets.value.map((item) => ({ key: String(item.id), label: item.name }))
 ])
 
@@ -89,16 +89,16 @@ async function onPresetCommand(command: string | number | object): Promise<void>
   const label = presetLabel(key)
   try {
     await ElMessageBox.confirm(
-      `将全部 ${workspace.totalNodes} 个节点的启动预配切换为「${label}」。仅影响下次启动加载的配置。`,
-      '切换启动预配',
-      { confirmButtonText: '切换预配', cancelButtonText: '取消', type: 'warning' }
+      `将全部 ${workspace.totalNodes} 个节点的启动配置切换为「${label}」。仅影响下次启动加载的配置。`,
+      '切换启动配置',
+      { confirmButtonText: '切换启动配置', cancelButtonText: '取消', type: 'warning' }
     )
   } catch {
     return
   }
   try {
     const message = await workspace.applyConfigSet(key)
-    ElMessage.success((message || '已切换预配') + '：' + label + '（已运行节点需擦除配置并重启后生效）')
+    ElMessage.success((message || '已切换启动配置') + '：' + label + '（已运行节点需擦除配置并重启后生效）')
   } catch (err) {
     ElMessage.error(errorMessage(err))
   }
@@ -128,7 +128,7 @@ async function runAll(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        '将停止并擦除所有节点的运行配置与数据，不可撤销；实验预配不受影响。',
+        '将停止并擦除所有节点的运行配置与数据，不可撤销；实验启动配置不受影响。',
         '擦除全部节点配置（Wipe）',
         { confirmButtonText: '擦除全部', cancelButtonText: '取消', type: 'warning' }
       )
@@ -141,7 +141,7 @@ async function runAll(action: NodeAction): Promise<void> {
     const successText: Record<NodeAction, string> = {
       start: '已发送全部启动指令',
       stop: '已发送全部停止指令',
-      wipe: '已擦除全部节点配置（下次启动按启动预配重新加载）',
+      wipe: '已擦除全部节点配置（下次启动按启动配置重新加载）',
       export: '已将全部节点配置导出到实验文件'
     }
     ElMessage.success(message || successText[action])
@@ -192,10 +192,10 @@ function onMore(command: string | number | object): void {
           <el-button
             :loading="presetBusy"
             :disabled="!workspace.totalNodes || (allBusy && workspace.actionBusy !== 'configset')"
-            title="切换全部节点的启动预配（配置集）"
+            title="切换全部节点的启动配置"
           >
             <el-icon v-if="!presetBusy"><Collection /></el-icon>
-            <span class="preset-text ellipsis">预配：{{ currentPresetLabel }}</span>
+            <span class="preset-text ellipsis">启动配置：{{ currentPresetLabel }}</span>
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
           </el-button>
           <template #dropdown>
@@ -252,7 +252,11 @@ function onMore(command: string | number | object): void {
         <div class="canvas-pane">
           <TopologyCanvas />
         </div>
-        <NodeInspector />
+        <NodeInspector
+          v-if="ui.nodeCard.open && workspace.selectedNode"
+          class="inspector-floating"
+          :style="{ left: `${ui.nodeCard.x}px`, top: `${ui.nodeCard.y}px` }"
+        />
       </template>
       <div v-else-if="workspace.labError" class="lab-state">
         <div class="state-card error">
@@ -500,5 +504,18 @@ function onMore(command: string | number | object): void {
   .chips {
     display: none;
   }
+}
+
+/* 右键节点弹出的悬浮检查器卡片 */
+:deep(.inspector-floating) {
+  position: fixed !important;
+  z-index: 50;
+  width: 310px;
+  max-height: min(82vh, 720px);
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  background: var(--panel);
 }
 </style>

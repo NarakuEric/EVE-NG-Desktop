@@ -73,16 +73,24 @@ const api: EveBridge = {
   windowConsole: {
     list: () => ipcRenderer.invoke('window-console:list'),
     removeTab: (tabId) => ipcRenderer.invoke('window-console:remove-tab', tabId),
-    dock: (tabId) => ipcRenderer.invoke('window-console:dock-tab', tabId),
-    onRedock: (cb) => {
-      const listener = (_event: IpcRendererEvent, tab: DetachedConsoleTab): void => cb(tab)
-      ipcRenderer.on('console:redock', listener)
-      return () => ipcRenderer.removeListener('console:redock', listener)
-    },
+    minimizeToCapsule: () => ipcRenderer.invoke('window-console:minimize-capsule'),
+    restore: () => ipcRenderer.invoke('window-console:restore'),
     onTabs: (cb) => {
       const listener = (_event: IpcRendererEvent, state: DetachedTabsState): void => cb(state)
       ipcRenderer.on('window-console:tabs', listener)
       return () => ipcRenderer.removeListener('window-console:tabs', listener)
+    }
+  },
+  capsule: {
+    onUpsert: (cb) => {
+      const listener = (_event: IpcRendererEvent, item: { id: string; label: string; hint: string }): void => cb(item)
+      ipcRenderer.on('capsule:upsert', listener)
+      return () => ipcRenderer.removeListener('capsule:upsert', listener)
+    },
+    onRemove: (cb) => {
+      const listener = (_event: IpcRendererEvent, id: string): void => cb(id)
+      ipcRenderer.on('capsule:remove', listener)
+      return () => ipcRenderer.removeListener('capsule:remove', listener)
     }
   },
   window: {

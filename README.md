@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.1.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.2.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.1.0）
+## 功能（v1.2.0）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 作者 Caigou）。
@@ -30,13 +30,13 @@
 - **逻辑拓扑（本地导入，秒开）**：画布左上角切换 `拓扑 / 逻辑拓扑`。逻辑拓扑图片**按实验保存在本机**（`userData/logical-topology/`），不再每次从 EVE 拉取：
   - 「导入图片」：从本机选择一张或多张图片（png / jpg / jpeg / webp / gif / bmp / svg / avif），按实验归档、顶部标签切换、缩放 / 拖动平移 / 适应窗口、可移除当前图片。
   - 「从 EVE 导入」：把 EVE 实验里已保存的逻辑拓扑图（`/pictures`，含 `<area>` 热点映射）**一次性**拉取并缓存到本机，之后切换图片和重开应用都直接读本地；导入时可看到进度提示。带热点映射的图片上，热点可点击选中节点并在节点运行时打开控制台。EVE 的 6 张图首次导入实测约 18 秒，之后切换为本地读取。
-- **多预配（启动配置集）**：读取实验的 `/configsets`，实验头部显示当前预配（未配置 / 默认配置 / 配置集名称 / 混合预配）并支持切换全部节点的启动预配；检查器显示选中节点的启动预配。
+- **启动配置（Default + 已有启动配置）**：读取实验的 `/configsets`，下拉只提供「默认（Default）」与实验已有的启动配置（与 EVE-NG Lab Exam 一致）；实验头部显示当前启动配置，右键节点卡片显示该节点的启动配置。
   - 切换时**逐台串行** `PUT /labs/{lab}/nodes/{id}`（EVE 每次 PUT 都会读改写整份 `.unl`，并发写入会互相覆盖导致「部分节点未生效」），切换中按钮显示「切换中…」，完成后强制重取节点列表校验，未生效的节点再补写一次。
-  - 只修改「下次启动加载的预配」，**不会删除节点当前已保存的配置**；已运行节点需停止、擦除配置后再启动才会加载新预配。
-- **节点检查器**：模板、类型、资源、接口数、控制台类型、启动预配等（不再展示镜像文件名）；单节点与批量的 **启动 / 停止 / 擦除配置 / 导出配置**。
+  - 只修改「下次启动加载的配置」，**不会删除节点当前已保存的配置**；已运行节点需停止、擦除配置后再启动才会加载新配置。
+- **右键节点卡片**：在拓扑画布右键节点弹出悬浮卡片，显示模板、类型、资源、接口数、控制台类型、启动配置等（不再展示镜像文件名），提供 **启动 / 停止 / 擦除配置 / 导出配置 / 打开控制台 / 抓包**；未选中节点时不再占用右侧常驻面板，画布获得完整宽度。
 - **实验说明**：EVE 自动写入的 `Image information：` 镜像列表不再显示；其他自定义实验说明仍显示在标题下方。
-- **擦除配置（Wipe）语义**：即 EVE 的 Wipe Node —— 停止节点并清除节点上已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），**不会修改实验的预配（配置集）**；下次启动时若节点设置了启动预配则重新按预配加载，否则从镜像初始状态启动。操作前有二次确认并明确说明。
-- **控制台**：底部多标签终端（xterm.js / noVNC / Guacamole），检查器只保留一个「打开控制台」入口，单击节点选中、双击或点按钮打开，支持重连、拖动调整高度。**底栏控制台是悬浮在内容之上的四边留白卡片**：展开 / 收起 / 调整高度不会改变拓扑画布尺寸，也不会触发画布重新适配视角（可随时收起或弹出为独立窗口查看完整画布）；连接未输出前显示「正在连接…」提示。
+- **擦除配置（Wipe）语义**：即 EVE 的 Wipe Node —— 停止节点并清除节点上已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），**不会修改实验的启动配置**；下次启动时若节点设置了启动配置则重新按配置加载，否则从镜像初始状态启动。操作前有二次确认并明确说明。
+- **控制台（仅独立窗口）**：默认只有无边框多标签独立控制台窗口，双击节点或右键卡片「打开控制台」打开；不再保留底部控制台。支持重连、多标签复用、拖动窗口，最小化可收进右下角胶囊并一键还原；终端右键弹出「复制 / 粘贴 / 全部选中」。Telnet 输入经白名单净化并回应必要的 Telnet 协商，避免 VPCS / 路由器乱码。
   - **Telnet**：xterm.js + 网络工程师风格厂商语法高亮。
   - **VNC**：本地 `127.0.0.1` WebSocket ↔ RFB TCP 透传 + noVNC，支持密码认证与自适应缩放。
   - **RDP**：EVE 7.4 `mode=guac` 控制台票据 + Guacamole 客户端，支持鼠标、键盘与自适应画面（实现参考 EVE-NG Lab Exam，作者 Caigou，CC BY-NC-SA 4.0）。
@@ -49,7 +49,7 @@
   - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
   - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
   - 终端语法高亮：自动识别（默认）/ Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS / 关闭；切换后对后续输出立即生效。
-- **应用内抓包（capture-agent 1.4.1）**：在检查器或画布工具栏点「抓包」打开抓包工作区（不依赖 RDP 抓包窗口）：
+- **应用内抓包（capture-agent 1.4.2）**：在检查器或画布工具栏点「抓包」打开抓包工作区（不依赖 RDP 抓包窗口）：
   - 选择运行中的节点与接口 → 开始抓包：桌面端通过 EVE 登录 Cookie 调用 EVE 主机上的 `capture-agent`（`/api/capture-web/`），由它在节点接口对应的 tap 上运行 `tcpdump`；实时推送**完整报文**（每包线上字节，不再截断预览）。
   - **BPF 抓包过滤器**：开始抓包前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；抓包期间锁定不可改。
   - **实时包列表**（虚拟滚动，最多保留最近 5000 条）与**实时速率**（`pkt/s` 与 `KB/s`）；支持暂停显示（抓包继续）、清空、跟随最新、停止抓包。
@@ -62,10 +62,10 @@
     - 不做校验和验证；不做跨段 / TCP 重组后的协议解析。
   - **追踪流（Follow Stream）**：选中 TCP 或 UDP 报文后点「追踪流」，按五元组汇总当前已捕获报文；TCP 按序号重组（去除重传、处理乱序、空洞显示「缺少 N 字节」），UDP 按捕获顺序拼接；两个方向分栏显示，支持 ASCII 文本 / 十六进制切换、点击片段定位报文、刷新重组与复制文本；每方向最多 256 KB，界面最多渲染 128 KB。
   - **报文重放**：选中报文在详情栏点「重放」，选择目标接口（运行中节点的接口，默认抓包接口）后把原始帧（源/目的 MAC、IP、载荷保持原样）通过 AF_PACKET 注入该接口对应的 tap；结果提示字节数与 tap 名。
-  - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；抓包弹窗支持拖动。
-- **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情、底栏与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
-- **线缆流量方向（EVE 流量洞察）**：画布工具栏「流量」开关旁听 EVE Pro `/traffic-ws`，结合 `/labs/{lab}/filter` 的规则颜色，在原生线缆上叠加带方向流光与移动光点；命中接口为入方向，光点由对端流向命中端，共享网络链路按无方向呼吸显示。EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。
-- **无线覆盖（只读可视化）**：画布工具栏「无线」开关按 CML 路径损耗模型（RSSI = 20 − (40 + 30·log10(d))，0.1 m/画布单位）在运行中的 AP 模板节点周围绘制核心 / 中 / 外环，并在 STA 节点旁显示最佳关联 AP 的 RSSI 与区域；**不会自动改写 EVE 实验连线**。
+  - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；抓包弹窗支持拖动，并可缩小到右下角胶囊（抓包继续运行）。
+- **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
+- **线缆流量方向（EVE 流量洞察）**：画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用应用内抓包的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色原样保留。EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。
+- **无线覆盖（只读可视化）**：画布工具栏「无线」开关按 CML 路径损耗模型（RSSI = 20 − (40 + 30·log10(d))，0.1 m/画布单位）在运行中的 AP 模板节点周围绘制核心 / 中 / 外环（默认外环约 215px，可切「紧凑 / 标准 / 开阔」），并在 STA 节点旁显示最佳关联 AP 的 RSSI 与区域；**不会自动改写 EVE 实验连线**。
 - **会话超时自动续期**：EVE 返回 `90001` / `401`（会话自然超时）且已保存密码时自动重新登录并重试一次；账号被其他终端顶掉（`412` / `90014`）不自动重登，中文提示回到登录页。
 - **不做的**：不新建/删除节点与网络、不修改连线与节点配置，不修改 EVE 里的逻辑拓扑图片与热点（只写回节点/可见网络坐标）。
 
@@ -119,16 +119,15 @@ API 客户端在登录时使用 `proxy: false` 直连填写的服务器地址，
 `scripts/` 下的脚本用 Playwright 驱动构建后的应用完成真实界面验证，截图输出到 `logs/`（已被 `.gitignore` 忽略）：
 
 ```bash
-EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke.mjs [实验路径]
+EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-v6.mjs
 ```
 
-- `scripts/smoke.mjs`：登录、进入工作区与首页；带实验路径时验证拓扑渲染、节点点击与检查器联动。`EVE_SMOKE_CONSOLE=1` 打开底栏控制台；`EVE_SMOKE_ACTIONS=1` 仅用于**一次性测试实验**，验证全部启动→控制台→全部停止→导出→擦除。
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v2.mjs <实验路径> <本地图片路径>`：只读验证（不在真实实验上拖动）：登录页 Direct Console / HTML5 Console 文案、顶栏无模式 chip、`拓扑 / 逻辑拓扑` 双视图、侧边栏双向收起展开、检查器无镜像行与擦除文案、外观面板无控制台模式与 4 套主题 / 字体 / 字号 / 终端高亮切换、深色主题下内核联动、逻辑拓扑本地导入 / 重进本地读取 / 移除（拦截主进程文件对话框）。
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-drag-writeback.mjs <一次性临时实验路径>`：在临时实验上拖动节点与可见网络，直接查询 EVE API 确认坐标已写回，并点击「刷新」重新读取后仍保持（证明已写入 EVE 而非本地缓存）。
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v4.mjs <含 Image information 描述与 Serial/POS 标签的临时实验路径>`：验证全部按钮为 Element Plus、Image information 与写回提示条已隐藏、Serial/POS 接口配色、拓扑锁定持久化、底栏浮层不改变画布尺寸、终端语法高亮、独立窗口拖动区域、逻辑拓扑按钮。
-- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-console-preset.mjs <已启动 VPCS 的临时实验路径>`：验证检查器→底栏控制台、底栏弹出为独立窗口、独立窗口「停靠回主窗口底栏」恢复连接，以及预配切换全过程（不出现“混合预配”，结束后标签与刷新后一致）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-v6.mjs`：v1.2.0 综合只读回归（底栏控制台已移除、无线覆盖半径与紧凑/标准/开阔档、右键节点卡片、capture-agent 1.4.2 QEMU 十六进制 tap 定位、抓包与控制台缩小到右下角胶囊并还原、控制台右键菜单、412/90001 自动续期）。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-graph-consoles.mjs`：真实 RDP（Guacamole + 主进程自签证书代理）与 VNC（noVNC + RFB 透传）节点桌面连接，以及线缆流量方向 SVG 覆盖层渲染。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-ui-polish.mjs`：单关闭按钮、默认根目录、登录页文案与四套主题侧栏配色。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-vnc.mjs`：本地 mock RFB 服务验证主进程 WS ↔ RFB 透传与握手。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-drag-writeback.mjs <一次性临时实验路径>`：拖动节点/网络写回 EVE 并校验坐标持久化。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-pictures.mjs <含 EVE 逻辑拓扑图的实验路径>`：验证「从 EVE 导入」把多张逻辑拓扑图（含热点映射）缓存到本地，点击热点选中节点、切换图片直接本地读取。
-- `EVE_CONSOLE_MODE=direct|h5-only EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-multitab.mjs <临时实验路径>`：在 Direct Console / HTML5 Console 两种模式下验证底栏控制台输出、独立窗口多标签复用、标签切换 / 关闭、最后一个标签关闭后自动关窗与重新打开。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture.mjs <带运行中 VPCS 的临时实验路径>`：基础抓包流程回归：检测 capture-agent、开始抓包、通过 VPCS 控制台产生 ICMP 流量、实时包列表、`icmp` 显示过滤、协议树 / 十六进制详情、停止抓包与导出 pcap（校验 pcap 文件头）。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture-advanced.mjs <两个运行中 VPCS 已互连的临时实验路径>`：抓包 v2 全流程界面验证：BPF=`icmp` 抓包与 BPF 负向检查、显示过滤器、协议树字段点击 Hex 高亮、报文重放（PC2 回复被重新捕获）、导出 pcap、非法 BPF 报错、注入 DNS/HTTP/TLS/UDP 测试帧验证 DNS/HTTP/TLS 深层协议树与 SNI Hex 高亮、追踪 UDP 流（ASCII / 十六进制）。
 - `node scripts/smoke-update.mjs`：不依赖 EVE 服务器，使用本地 mock GitHub API 与已签名的 `updates/latest.json`，以测试版本 0.9.0 验证更新中心发现新版本、签名状态、下载失败提示、本地安装包校验失败提示与关于面板。
@@ -145,7 +144,7 @@ EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke.
   - 擦除（Wipe）：`GET /labs/{lab}/nodes/{id}/wipe`
   - 导出：`PUT /labs/{lab}/nodes/{id}/export`
   本应用在「全部操作」时逐台调用并汇总失败项。
-- **预配切换**：`PUT /labs/{lab}/nodes/{id}` body `{ config }`（`0`=未配置、`1`=默认、其余为配置集 id）。必须**串行**调用：并发 PUT 会因 EVE 读改写整份 `.unl` 而互相覆盖，表现为部分节点仍是旧预配（界面“混合预配”）。实测串行单次约 0.65 秒，30 台节点约 20 秒，界面显示「切换中…」。
+- **启动配置切换**：`PUT /labs/{lab}/nodes/{id}` body `{ config }`（`0` 与 `1` 在界面统一归并为「默认（Default）」，其余为已有启动配置 id）。必须**串行**调用：并发 PUT 会因 EVE 读改写整份 `.unl` 而互相覆盖；界面仅显示「默认（Default）」与实验已存在的启动配置，切换中显示「切换中…」。
 - 逻辑拓扑图片接口：`GET /labs/{lab}/pictures`、`GET /labs/{lab}/pictures/{id}`（含 `map` 热点 HTML）；图片二进制实测 `GET /labs/{lab}/pictures/{id}/data`（不带尺寸）返回原图，文档中的 `/data/{w}/{h}` 在该版本返回 Picture not found。桌面端只在「从 EVE 导入」时调用这些接口，之后读取本机缓存。
 - 会话失效时 EVE 可能返回 HTTP 412 且 `status: "unauthorized"`，客户端按 `status` 字段判断，不静默重登（避免把用户在浏览器里的同账号会话顶掉）。
 - 空集合在不同端点下可能是 `[]`、`{}` 或按 id 索引的对象，统一在 `src/shared/normalize.ts` 归一。
@@ -187,9 +186,9 @@ EVE-NG Desktop/
 - 应用内抓包的深层解析与显示过滤：解析以**单个报文 / 单个 TCP 段**为单位，不验证校验和，不做 IP 分片重组与 TCP 跨段重组后的协议解析；HTTP / TLS 只解析单个 TCP 段内的请求/响应或握手；CDP/DTP/VTP/PAgP/UDLD、LLDP/LACP、GRE/ESP/AH/OSPF/VRRP/IGMP/SCTP、NTP/SNMP/TFTP/RADIUS 等为摘要级别。显示过滤器是 Wireshark 风格子集（支持字段见上文，未知字段返回不匹配；不支持完整 BPF 表达式与任意偏移匹配）；BPF 抓包过滤器交给 tcpdump 编译。
 - 追踪流基于桌面端当前保留的最近 5000 条已捕获报文重组（更早的报文需导出 pcap 用 Wireshark 查看）；每方向上限 256 KB，界面最多渲染 128 KB；不解析 TLS 加密内容与 HTTP 正文语义，仅展示应用层载荷的 ASCII / Hex。
 - 报文重放为完整原始帧原样注入所选接口（不修改字段、不批量/定时重放）；重放请求发往节点接口时，节点是否响应取决于报文内容本身。
-- 应用内抓包依赖 capture-agent **1.4.1 及以上**（`install.sh` 可重复执行以升级）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
+- 应用内抓包依赖 capture-agent **1.4.2 及以上**（`install.sh` 可重复执行以升级）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
 - 控制台语法高亮是终端显示层着色：按厂商关键字/正则高亮，不做完整 CLI 语法解析；更改高亮模式 / 厂商只影响之后写入的终端输出（历史回滚区不重新着色）；自动识别在自定义主机名或混合厂商输出时可能需手动指定。
-- 底栏控制台为覆盖浮层，会遮住其下方的一小块拓扑画布（不影响画布本身的尺寸与缩放位置）；可拖动上边缘调低高度、收起或弹出为独立窗口。
+- 控制台默认只在独立无边框窗口打开，最小化可收进右下角胶囊；不再提供底部控制台。
 - 拓扑锁定按实验路径保存在本机 Local Storage，只阻止本应用拖动写回，不会锁定 EVE 网页端或阻止其他客户端修改实验。
 - 在线拓扑由 `/nodes`、`/networks`、`/topology` 合成；画布对象（textobject / lineobject）与图片对象（pictures 对象层）暂不渲染。
 - 新建实验、放置节点与连线仍需在 EVE 网页端完成。

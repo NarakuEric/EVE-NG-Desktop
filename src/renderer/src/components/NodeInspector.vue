@@ -75,11 +75,10 @@ const presetName = computed(() => {
   const current = node.value
   if (!current) return '—'
   const key = configKeyOf(current.config)
-  if (key === '0') return '未配置'
-  if (key === '1') return '默认配置（无预配）'
+  if (key === '1') return '默认（Default）'
   const sets = workspace.snapshot?.configSets ?? []
   const hit = sets.find((item) => String(item.id) === key)
-  return hit ? hit.name : `配置集 #${key}`
+  return hit ? hit.name : `启动配置 #${key}`
 })
 
 async function runNode(action: NodeAction): Promise<void> {
@@ -88,7 +87,7 @@ async function runNode(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        `将停止并擦除节点「${current.name}」的运行配置与数据，不可撤销；实验预配不受影响。`,
+        `将停止并擦除节点「${current.name}」的运行配置与数据，不可撤销；实验启动配置不受影响。`,
         '擦除节点配置（Wipe）',
         { confirmButtonText: '擦除配置', cancelButtonText: '取消', type: 'warning' }
       )
@@ -101,7 +100,7 @@ async function runNode(action: NodeAction): Promise<void> {
     const successText: Record<NodeAction, string> = {
       start: `已向「${current.name}」发送启动指令`,
       stop: `已向「${current.name}」发送停止指令`,
-      wipe: `已擦除「${current.name}」的配置（下次启动按启动预配重新加载）`,
+      wipe: `已擦除「${current.name}」的配置（下次启动按启动配置重新加载）`,
       export: `已将「${current.name}」的配置导出到实验文件`
     }
     ElMessage.success(message || successText[action])
@@ -170,7 +169,7 @@ async function openConsole(): Promise<void> {
             <span class="node-sub ellipsis">{{ node.template || node.type || '未知模板' }} · #{{ node.id }}</span>
           </div>
         </div>
-        <el-button class="close-btn" text circle :icon="Close" title="取消选择" @click="workspace.selectNode(null)" />
+        <el-button class="close-btn" text circle :icon="Close" title="关闭卡片" @click="ui.closeNodeCard()" />
       </div>
 
       <div class="state-pill" :class="`st-${node.status}`">
@@ -227,7 +226,7 @@ async function openConsole(): Promise<void> {
           :icon="Delete"
           :loading="nodeBusy(node.id, 'wipe')"
           :disabled="anyBusy && !nodeBusy(node.id, 'wipe')"
-          title="擦除节点已保存的配置（EVE Wipe），下次启动按启动预配重新加载"
+          title="擦除节点已保存的配置（EVE Wipe），下次启动按启动配置重新加载"
           @click="runNode('wipe')"
         >
           擦除配置
@@ -254,7 +253,7 @@ async function openConsole(): Promise<void> {
             <dd>{{ portText }}</dd>
           </div>
           <div class="info-row">
-            <dt>启动预配</dt>
+            <dt>启动配置</dt>
             <dd class="ellipsis" :title="presetName">{{ presetName }}</dd>
           </div>
           <div class="info-row">

@@ -40,7 +40,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCPDUMP = "/usr/bin/tcpdump"
 DATA_DIR = "/var/tmp/eve-capture-agent"
@@ -212,8 +212,12 @@ def scan_wrappers():
 
 
 def tap_name(lab_num, tenant, node_id, iface_id):
-    """EVE Pro 7.4 实测：vun + lab(3位) + tenant(4位) + node(3位) + ifaceId(2位十六进制)"""
-    return "vun%03d%04d%03d%02x" % (int(lab_num), int(tenant), int(node_id), int(iface_id))
+    """EVE Pro 7.4 实测：vun + lab(3位十进制) + tenant(4位) + node(3位十六进制) + ifaceId(2位十六进制)
+
+    QEMU / IOL 的 tap 中 node 段是十六进制节点号，例如节点 #24 -> 018；
+    VPCS 的 vun...ff 由 wrapper 直接提供，不走这里。
+    """
+    return "vun%03d%04d%03x%02x" % (int(lab_num), int(tenant), int(node_id), int(iface_id))
 
 
 def resolve_tap(lab_id, node_id, iface_id):
@@ -253,7 +257,7 @@ def list_lab_taps(lab_id):
     for info in scan_wrappers():
         if info["labId"] != lab_id:
             continue
-        prefix = "vun%03d%04d%03d" % (info["labNum"], info["tenant"], info["nodeId"])
+        prefix = "vun%03d%04d%03x" % (info["labNum"], info["tenant"], info["nodeId"])
         taps = []
         if info.get("vpcsTap"):
             name = info["vpcsTap"]

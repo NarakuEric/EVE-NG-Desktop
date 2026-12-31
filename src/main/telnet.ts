@@ -7,6 +7,7 @@ import type { RawData } from 'ws'
 import type { WebContents } from 'electron'
 import type { ApiResult, ConsoleOpenResult } from '@shared/types'
 import { parseEveTelnetFrame } from '@shared/eve-frame'
+import { sanitizeDeviceInput } from '@shared/console-input'
 
 const IAC = 255
 const WILL = 251
@@ -15,6 +16,8 @@ const DO = 253
 const DONT = 254
 const SB = 250
 const SE = 240
+/** 直连裸串口通道可接受的 Telnet 选项：BINARY / ECHO / SUPPRESS-GO-AHEAD */
+const ACCEPTED = new Set([0, 1, 3])
 
 interface ConsoleSession {
   id: string
@@ -74,6 +77,10 @@ export class ConsoleManager {
     this.sessions.set(id, session)
 
     let state: 'data' | 'iac' | 'option' | 'sb' | 'sbIac' = 'data'
+    let cmd = 0
+    const reply = (a: number, c: number): void => {
+      if (!socket.destroyed) socket.write(Buffer.from([IAC, a, c]))
+    }
     socket.on('data', (chunk: Buffer) => {
       const out: number[] = []
       for (const byte of chunk) {
@@ -85,6 +92,7 @@ export class ConsoleManager {
             out.push(IAC)
             state = 'data'
           } else if (byte === WILL || byte === WONT || byte === DO || byte === DONT) {
+            cmd = byte
             state = 'option'
           } else if (byte === SB) {
             state = 'sb'
@@ -92,7 +100,11 @@ export class ConsoleManager {
             state = 'data'
           }
         } else if (state === 'option') {
-          // 只剥离、不回应：EVE 直连串口转发不解析 Telnet 协商
+          // 按 Lab Exam 的规则回应协商，避免 VPCS / 路由器等待 Telnet 协商
+          if (cmd === WILL) reply(ACCEPTED.has(byte) ? DO : DONT, byte)
+          else if (cmd === WONT) reply(DONT, byte)
+          else if (cmd === DO) reply(ACCEPTED.has(byte) ? WILL : WONT, byte)
+          else if (cmd === DONT) reply(WONT, byte)
           state = 'data'
         } else if (state === 'sb') {
           if (byte === IAC) state = 'sbIac'
@@ -223,13 +235,23 @@ export class ConsoleManager {
     if (!session || session.closed || typeof data !== 'string' || !data) return
     if (sender && session.owner.id !== sender.id) return
     if (data.length > 65536) return
+    const clean = sanitizeDeviceInput(data)
+    if (!clean) return
     if (session.kind === 'tcp') {
-      if (session.socket && !session.socket.destroyed) session.socket.write(data, 'utf8')
+      if (session.socket && !session.socket.destroyed) {
+        const raw = Buffer.from(clean, 'utf8')
+        const escaped: number[] = []
+        for (const b of raw) {
+          escaped.push(b)
+          if (b === IAC) escaped.push(IAC)
+        }
+        session.socket.write(Buffer.from(escaped))
+      }
       return
     }
     const ws = session.ws
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(Buffer.from(data, 'utf8'), { binary: true })
+      ws.send(Buffer.from(clean, 'utf8'), { binary: true })
     }
   }
 

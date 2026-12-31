@@ -1,9 +1,73 @@
 import { defineStore } from 'pinia'
-import { mapTrafficMatches, type TrafficMatchLike } from '@shared/traffic-map'
+import { mapTrafficMatches, type TrafficFlow, type TrafficMatchLike } from '@shared/traffic-map'
+import type { ParsedPacket } from '@shared/packet-core'
+import type { EveTopoLink } from '@shared/types'
 import { useWorkspaceStore } from './workspace'
 
 const STORAGE_KEY = 'eve-desktop.trafficFlow.v1'
 let offMatches: (() => void) | null = null
+let decayTimer: ReturnType<typeof setInterval> | null = null
+
+interface CaptureFlowEntry {
+  flow: TrafficFlow
+  at: number
+}
+
+/** 抓包驱动的动态流（key = 链路+方向+协议），4 秒无新包自动淡出 */
+const captureFlows = new Map<string, CaptureFlowEntry>()
+const localMacs = new Map<number, Set<string>>()
+
+const PROTO_COLOR: Record<string, string> = {
+  ARP: '#f59e0b',
+  ICMP: '#38bdf8',
+  ICMPv6: '#38bdf8',
+  TCP: '#22c55e',
+  UDP: '#a855f7',
+  DNS: '#06b6d4',
+  HTTP: '#ec4899',
+  TLS: '#eab308',
+  DHCP: '#8b5cf6',
+  STP: '#6366f1',
+  RSTP: '#6366f1',
+  MSTP: '#6366f1',
+  LLDP: '#14b8a6',
+  BGP: '#f43f5e',
+  OSPF: '#f97316'
+}
+
+function isBroadcastMac(mac?: string): boolean {
+  if (!mac) return true
+  const m = mac.toLowerCase()
+  return m === 'ff:ff:ff:ff:ff:ff' || m.startsWith('01:00:5e') || m.startsWith('01:80:c2') || m.startsWith('33:33:')
+}
+
+function peerOf(
+  nodeId: number,
+  ifaceId: number,
+  ifaceNames: Record<number, Record<string, string>>,
+  topology: EveTopoLink[]
+): { nodeId: number; iface: string } | null {
+  const ifaceName = String(ifaceNames[nodeId]?.[String(ifaceId)] ?? '')
+  for (const link of topology ?? []) {
+    const src = /^(?:node[_-]?)?(\d+)$/i.exec(String(link.source ?? ''))
+    const dst = /^(?:node[_-]?)?(\d+)$/i.exec(String(link.destination ?? ''))
+    const srcId = src ? Number(src[1]) : 0
+    const dstId = dst ? Number(dst[1]) : 0
+    if (srcId === nodeId && String(link.source_interfaceId ?? '') === String(ifaceId)) {
+      if (dstId && dstId !== nodeId) return { nodeId: dstId, iface: link.destination_label || '' }
+    }
+    if (dstId === nodeId && String(link.destination_interfaceId ?? '') === String(ifaceId)) {
+      if (srcId && srcId !== nodeId) return { nodeId: srcId, iface: link.source_label || '' }
+    }
+    if (srcId === nodeId && ifaceName && link.source_label === ifaceName && dstId && dstId !== nodeId) {
+      return { nodeId: dstId, iface: link.destination_label || '' }
+    }
+    if (dstId === nodeId && ifaceName && link.destination_label === ifaceName && srcId && srcId !== nodeId) {
+      return { nodeId: srcId, iface: link.source_label || '' }
+    }
+  }
+  return null
+}
 
 interface TrafficState {
   enabled: boolean
@@ -30,17 +94,77 @@ export const useTrafficStore = defineStore('traffic', {
     version: 0
   }),
   getters: {
-    flows(state) {
+    flows(state): TrafficFlow[] {
       const workspace = useWorkspaceStore()
-      return mapTrafficMatches(
+      const eveFlows = mapTrafficMatches(
         state.matches,
         workspace.snapshot?.topology ?? [],
         state.ifaceNames,
         state.filterColors
       )
+      const now = Date.now()
+      const live = [...captureFlows.values()]
+        .filter((entry) => now - entry.at < 4000)
+        .map((entry) => entry.flow)
+      // 同一条链路优先展示 EVE 过滤规则着色，再叠加抓包动态流
+      const seen = new Set<string>()
+      const merged: TrafficFlow[] = []
+      for (const flow of [...eveFlows, ...live]) {
+        const key = [flow.ingressNodeId, flow.ingressIface, flow.egressNodeId, flow.color].join(':')
+        if (seen.has(key)) continue
+        seen.add(key)
+        merged.push(flow)
+      }
+      return merged
     }
   },
   actions: {
+    /** 应用内抓包每收到一帧即调用，驱动对应线缆的流向动画 */
+    onCapturedPacket(nodeId: number, ifaceId: number, parsed: ParsedPacket): void {
+      if (!this.enabled) return
+      const workspace = useWorkspaceStore()
+      const peer = peerOf(nodeId, ifaceId, this.ifaceNames, workspace.snapshot?.topology ?? [])
+      if (!peer) return
+      // 通过广播/组播帧学习本节点接口 MAC，用于判断收发方向
+      let learned: Set<string> | undefined = localMacs.get(nodeId)
+      if (!learned) {
+        learned = new Set()
+        localMacs.set(nodeId, learned)
+      }
+      if (parsed.srcMac && isBroadcastMac(parsed.dstMac)) learned.add(parsed.srcMac.toLowerCase())
+
+      const egress =
+        (!!parsed.srcMac && learned.has(parsed.srcMac.toLowerCase())) ||
+        (learned.size === 0 && isBroadcastMac(parsed.dstMac))
+      const ingressNodeId = egress ? peer.nodeId : nodeId
+      const ingressIface = egress ? peer.iface : this.ifaceNames[nodeId]?.[String(ifaceId)] || ''
+      const egressNodeId = egress ? nodeId : peer.nodeId
+      const egressIface = egress ? this.ifaceNames[nodeId]?.[String(ifaceId)] || '' : peer.iface
+      const proto = parsed.appProtocol || parsed.protocol || 'TCP'
+      const color = PROTO_COLOR[proto] || PROTO_COLOR[parsed.protocol] || '#3b82f6'
+      const key = [ingressNodeId, ingressIface, egressNodeId, egressIface, proto].join(':')
+      captureFlows.set(key, {
+        at: Date.now(),
+        flow: {
+          ingressNodeId,
+          ingressIface,
+          egressNodeId,
+          egressIface,
+          color,
+          title: proto,
+          packets: 1
+        }
+      })
+      if (!decayTimer) {
+        decayTimer = setInterval(() => {
+          const before = captureFlows.size
+          const now = Date.now()
+          for (const [k, v] of captureFlows) if (now - v.at >= 4000) captureFlows.delete(k)
+          if (captureFlows.size !== before) this.version += 1
+        }, 1000)
+      }
+      this.version += 1
+    },
     async sync(): Promise<void> {
       if (offMatches) {
         offMatches()
@@ -50,6 +174,8 @@ export const useTrafficStore = defineStore('traffic', {
       if (!this.enabled || !workspace.labPath) {
         await window.eve.traffic.stop().catch(() => undefined)
         this.matches = []
+        captureFlows.clear()
+        localMacs.clear()
         return
       }
       offMatches = window.eve.traffic.onMatches((matches) => {
@@ -89,6 +215,10 @@ export const useTrafficStore = defineStore('traffic', {
     dispose(): void {
       offMatches?.()
       offMatches = null
+      if (decayTimer) clearInterval(decayTimer)
+      decayTimer = null
+      captureFlows.clear()
+      localMacs.clear()
       void window.eve.traffic.stop().catch(() => undefined)
     }
   }

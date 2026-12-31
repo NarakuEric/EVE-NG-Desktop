@@ -437,7 +437,7 @@ export class EveClient {
         nodes: normalizeNodes(nodesRes.ok ? nodesRes.data : null),
         networks: normalizeNetworks(networksRes.ok ? networksRes.data : null),
         topology: normalizeTopology(topologyRes.ok ? topologyRes.data : null),
-        // 配置集读取失败不阻断实验加载（部分实验/版本没有预配）
+        // 配置集读取失败不阻断实验加载（部分实验/版本没有启动配置）
         configSets: configSetsRes.ok ? normalizeConfigSets(configSetsRes.data) : [],
         fetchedAt: Date.now()
       }
@@ -494,11 +494,11 @@ export class EveClient {
   }
 
   /**
-   * 切换全部节点的启动预配（config: "0"=未配置，"1"=默认，其余为配置集 id）。
+   * 切换全部节点的启动配置（config: "0"=未配置，"1"=默认，其余为配置集 id）。
    * EVE 没有批量设置接口，逐台 PUT /labs/{lab}/nodes/{id} { config }（与 Lab Exam 的做法一致）。
    *
    * 必须串行：EVE 每次 PUT 都会读取并重写整份 .unl 实验文件，并发 PUT 会互相覆盖，
-   * 出现「部分节点仍然是旧预配」的假成功（界面表现为“混合预配”）。
+   * 出现「部分节点仍然是旧启动配置」的假成功（界面表现为“混合启动配置”）。
    */
   applyConfigSet(path: string, value: string): Promise<ApiResult<string>> {
     return this.enqueueMutation(() => this.applyConfigSetLocked(path, value))
@@ -529,7 +529,7 @@ export class EveClient {
         ok: false,
         error: {
           kind: 'fail',
-          message: `${failures.length}/${nodes.length} 台节点预配切换失败（${failures[0]}）`
+          message: `${failures.length}/${nodes.length} 台节点启动配置切换失败（${failures[0]}）`
         }
       }
     }
@@ -544,13 +544,13 @@ export class EveClient {
           ok: false,
           error: {
             kind: 'fail',
-            message: `${failures.length} 台节点预配补写失败（${failures[0]}）`
+            message: `${failures.length} 台节点启动配置补写失败（${failures[0]}）`
           }
         }
       }
-      if (stale.length) return { ok: true, data: `已切换预配（${nodes.length} 台节点，校正 ${stale.length} 台）` }
+      if (stale.length) return { ok: true, data: `已切换启动配置（${nodes.length} 台节点，校正 ${stale.length} 台）` }
     }
-    return { ok: true, data: `已切换预配（${nodes.length} 台节点）` }
+    return { ok: true, data: `已切换启动配置（${nodes.length} 台节点）` }
   }
 
   async getNodeInterfaces(path: string, nodeId: number): Promise<ApiResult<EveInterface[]>> {

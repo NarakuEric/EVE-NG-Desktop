@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Guacamole from 'guacamole-common-js'
+import { ElButton } from 'element-plus'
 import { createEveGuacamoleTunnel } from '@/lib/eve-guacamole-tunnel'
 
 const props = defineProps<{ url: string; nodeName?: string }>()
 
 const host = ref<HTMLElement | null>(null)
 const status = ref('正在连接 RDP…')
+const failed = ref(false)
 let client: Guacamole.Client | null = null
 let resizeObserver: ResizeObserver | null = null
 
@@ -111,8 +113,14 @@ function connect(): void {
   }
   client.onerror = (e) => {
     status.value = `RDP 错误：${e?.message || '连接失败'}`
+    failed.value = true
   }
   client.connect()
+}
+
+function retry(): void {
+  failed.value = false
+  connect()
 }
 
 onMounted(connect)
@@ -122,7 +130,10 @@ onBeforeUnmount(dispose)
 
 <template>
   <div class="guac-view">
-    <div v-if="status" class="guac-status">{{ status }}</div>
+    <div v-if="status" class="guac-status">
+      <span>{{ status }}</span>
+      <el-button v-if="failed" size="small" @click="retry">重试连接</el-button>
+    </div>
     <div ref="host" class="guac-host"></div>
   </div>
 </template>
@@ -146,12 +157,19 @@ onBeforeUnmount(dispose)
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   padding: 16px;
   text-align: center;
   font-size: 12.5px;
   color: var(--console-dim);
   pointer-events: none;
+
+  .el-button {
+    pointer-events: auto;
+  }
 }
 </style>

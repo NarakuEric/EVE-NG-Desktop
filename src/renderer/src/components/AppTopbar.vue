@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { Download, Expand, Fold, InfoFilled, Refresh, SwitchButton } from '@element-plus/icons-vue'
+import { Download, Expand, InfoFilled, Refresh, SwitchButton } from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useUiStore } from '@/stores/ui'
@@ -84,19 +84,17 @@ async function logout(): Promise<void> {
 <template>
   <header class="topbar">
     <div class="tb-left">
+      <!-- 展开态用侧栏内的收起按钮；收起态才显示这里的展开按钮，避免两个按钮并排重复 -->
       <el-button
-        class="icon-btn sidebar-btn"
-        :class="{ collapsed: ui.sidebarCollapsed }"
+        v-if="ui.sidebarCollapsed"
+        class="icon-btn sidebar-btn collapsed"
         text
         circle
-        :title="ui.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
-        :aria-label="ui.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+        title="展开侧边栏"
+        aria-label="展开侧边栏"
         @click="ui.toggleSidebar()"
       >
-        <el-icon>
-          <Expand v-if="ui.sidebarCollapsed" />
-          <Fold v-else />
-        </el-icon>
+        <el-icon><Expand /></el-icon>
       </el-button>
       <div class="crumb" :title="crumbTitle">
         <span class="root">实验库</span>

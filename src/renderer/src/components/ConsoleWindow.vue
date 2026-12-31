@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
-import { Bottom, Close, Minus, Monitor, Refresh } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type ComponentPublicInstance } from 'vue'
+import { Close, Minus, Monitor, Refresh } from '@element-plus/icons-vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { DetachedConsoleTab } from '@shared/types'
 import { useAppearanceStore } from '@/stores/appearance'
 import { ConsoleWriter } from '@/utils/console-writer'
+import { sanitizeOutbound, sanitizePasteText } from '@shared/console-input'
+import { ElMessage } from 'element-plus'
 import type { TermVendor } from '@shared/term-highlight'
 import VncView from './VncView.vue'
 import GuacView from './GuacView.vue'
@@ -41,6 +43,13 @@ let disposed = false
 
 const activeTab = computed(() => tabs.value.find((tab) => tab.tabId === activeTabId.value) ?? null)
 
+/** 键盘门禁：只放行紧跟真实 keydown 的 onData，杜绝 xterm 鼠标报告/拉伸序列进入设备 */
+const keyQuota = { t: 0, n: 0 }
+function onTerminalKeydown(): void {
+  keyQuota.t = Date.now()
+  keyQuota.n = Math.min(8, keyQuota.n + 1)
+}
+
 
 function bindPane(tabId: string, el: Element | ComponentPublicInstance | null): void {
   if (el instanceof HTMLElement) panes.set(tabId, el)
@@ -72,11 +81,16 @@ function ensureTerminal(tab: TabState): void {
   } catch {
     /* 容器尚未布局完成 */
   }
+  host.addEventListener('keydown', onTerminalKeydown, true)
   term.onData((data) => {
-    if (tab.status === 'connected' && tab.sessionId) {
-      window.eve.console.write(tab.sessionId, data)
-    }
+    const fromKeyboard = Date.now() - keyQuota.t <= 500 && keyQuota.n > 0
+    if (fromKeyboard) keyQuota.n -= 1
+    if (!fromKeyboard || tab.status !== 'connected' || !tab.sessionId) return
+    const clean = sanitizeOutbound(data)
+    if (clean) window.eve.console.write(tab.sessionId, clean)
   })
+  // xterm 的 onBinary 只承载纯 3 字节 DEFAULT 鼠标报告，绝不能发给设备
+  term.onBinary(() => undefined)
   const writer = new ConsoleWriter(term, appearance.termHighlight, tab.vendorHint ?? null)
   terms.set(tab.tabId, { term, fit, writer })
 }
@@ -265,24 +279,60 @@ async function closeTab(tabId: string): Promise<void> {
   }
 }
 
-async function dockTab(tabId: string): Promise<void> {
-  const tab = tabs.value.find((item) => item.tabId === tabId)
-  if (!tab) return
-  cleanupTab(tab)
-  tabs.value = tabs.value.filter((item) => item.tabId !== tabId)
-  if (activeTabId.value === tabId) {
-    activeTabId.value = tabs.value[0]?.tabId ?? ''
-  }
+function minimize(): void {
+  window.eve.windowConsole.minimizeToCapsule()
+}
+
+const contextMenu = reactive<{ visible: boolean; x: number; y: number; tabId: string }>({
+  visible: false,
+  x: 0,
+  y: 0,
+  tabId: ''
+})
+
+function onTermContextMenu(event: MouseEvent, tabId: string): void {
+  event.preventDefault()
+  contextMenu.x = Math.min(event.clientX, window.innerWidth - 150)
+  contextMenu.y = Math.min(event.clientY, window.innerHeight - 130)
+  contextMenu.tabId = tabId
+  contextMenu.visible = true
+}
+
+function hideContextMenu(): void {
+  contextMenu.visible = false
+}
+
+function activeEntry(tabId: string) {
+  return terms.get(tabId)
+}
+
+async function copySelection(): Promise<void> {
+  const sel = activeEntry(contextMenu.tabId)?.term.getSelection() || ''
+  hideContextMenu()
+  if (!sel) return
   try {
-    const remaining = await window.eve.windowConsole.dock(tabId)
-    if (!disposed) await applyTabs(remaining)
+    await navigator.clipboard.writeText(sel)
   } catch {
-    /* 最后一个标签停靠后主进程会直接关闭窗口 */
+    ElMessage.error('复制失败')
   }
 }
 
-function minimize(): void {
-  window.eve.window.minimize()
+async function pasteSelection(): Promise<void> {
+  const tab = tabs.value.find((item) => item.tabId === contextMenu.tabId)
+  hideContextMenu()
+  if (!tab?.sessionId || tab.status !== 'connected') return
+  try {
+    const text = await navigator.clipboard.readText()
+    const clean = sanitizePasteText(text)
+    if (clean) window.eve.console.write(tab.sessionId, clean)
+  } catch {
+    ElMessage.error('粘贴失败，请检查剪贴板权限')
+  }
+}
+
+function selectAllText(): void {
+  activeEntry(contextMenu.tabId)?.term.selectAll()
+  hideContextMenu()
 }
 
 function closeWindow(): void {
@@ -332,6 +382,10 @@ onMounted(async () => {
     )
   })
   window.addEventListener('resize', onResize)
+  document.addEventListener('click', hideContextMenu)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideContextMenu()
+  })
   try {
     const initial = await window.eve.windowConsole.list()
     if (!disposed) await applyTabs(initial)
@@ -394,17 +448,7 @@ onBeforeUnmount(() => {
         >
           <el-icon><Refresh /></el-icon>
         </el-button>
-        <el-button
-          class="cw-btn"
-          text
-          circle
-          title="停靠回主窗口底栏"
-          :disabled="!activeTab"
-          @click="activeTab && dockTab(activeTab.tabId)"
-        >
-          <el-icon><Bottom /></el-icon>
-        </el-button>
-        <el-button class="cw-btn" text circle title="最小化" @click="minimize">
+        <el-button class="cw-btn" text circle title="缩小到右下角胶囊" @click="minimize">
           <el-icon><Minus /></el-icon>
         </el-button>
         <el-button class="cw-btn close" text circle title="关闭窗口" @click="closeWindow">
@@ -430,7 +474,12 @@ onBeforeUnmount(() => {
           :url="tab.connectUrl"
           :node-name="tab.nodeName"
         />
-        <div v-else-if="isTerminal(tab)" :ref="(el) => bindPane(tab.tabId, el)" class="cw-term"></div>
+        <div
+          v-else-if="isTerminal(tab)"
+          :ref="(el) => bindPane(tab.tabId, el)"
+          class="cw-term"
+          @contextmenu="onTermContextMenu($event, tab.tabId)"
+        ></div>
         <div v-if="tab.status !== 'connected' && isTerminal(tab)" class="cw-overlay">
           <span v-if="tab.status === 'connecting'" class="cw-spinner" aria-hidden="true"></span>
           <p class="ellipsis">
@@ -446,7 +495,18 @@ onBeforeUnmount(() => {
           </el-button>
         </div>
       </div>
-      <div v-if="!tabs.length" class="cw-no-tab">窗口内没有控制台，请在主窗口底部控制台点击「弹出为独立窗口」。</div>
+      <div v-if="!tabs.length" class="cw-no-tab">窗口内没有控制台标签</div>
+    </div>
+
+    <div
+      v-if="contextMenu.visible"
+      class="term-menu"
+      :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
+      @click.stop
+    >
+      <el-button text @click="copySelection">复制</el-button>
+      <el-button text @click="pasteSelection">粘贴</el-button>
+      <el-button text @click="selectAllText">全部选中</el-button>
     </div>
   </div>
 </template>

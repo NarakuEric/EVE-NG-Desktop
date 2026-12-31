@@ -12,11 +12,15 @@ export function friendlyAuthMessage(message: string): string {
   return raw
 }
 
-/** 仅会话自然超时/未认证才自动重登；被其他终端顶掉（412 / 90014）不能自动重登 */
+/**
+ * EVE Pro 7.4 实测：会话超时与被其他终端顶掉都返回 HTTP 412 + status=unauthorized + 90001，
+ * 响应无法区分，因此按 EVE-NG Lab Exam 的做法统一视为会话失效并自动重登一次；
+ * 仅用户名/密码错误（90014）不自动重登，避免死循环。
+ */
 export function isTimeoutAuthError(error: { kind?: string; code?: number | string; message?: string }): boolean {
   if (error.kind !== 'auth') return false
   const code = String(error.code ?? '')
-  if (code === '412' || code === '90014') return false
-  if (code === '401' || code === '90001') return true
-  return /not authenticated|session timed out/i.test(String(error.message || ''))
+  if (code === '90014' || /invalid username\/password/i.test(String(error.message || ''))) return false
+  if (code === '401' || code === '412' || code === '90001') return true
+  return /unauthorized|not authenticated|session timed out/i.test(String(error.message || ''))
 }

@@ -21,6 +21,7 @@ import { EveClient } from './eve-client'
 import { loadProfile, saveProfile, updateStoredConsoleMode } from './store'
 import { ConsoleManager } from './telnet'
 import { VncBridgeManager } from './vnc-bridge'
+import { ConsoleWsProxyManager } from './console-ws-proxy'
 import { consoleConnectKindOf, resolveConsoleEndpoint } from '@shared/console'
 import { CaptureStreamManager } from './capture-stream'
 import { TrafficManager } from './traffic'
@@ -48,6 +49,8 @@ let mainWindow: BrowserWindow | null = null
 const consoles = new ConsoleManager()
 const vncBridges = new VncBridgeManager()
 const sessionBridges = new Map<string, string>()
+const consoleWsProxies = new ConsoleWsProxyManager()
+const sessionProxies = new Map<string, string>()
 const traffic = new TrafficManager()
 const captureStreams = new CaptureStreamManager(eve)
 
@@ -114,6 +117,7 @@ function ensureDetachedWindow(): BrowserWindow {
       detachedWindow = null
       detachedTabs.length = 0
       detachedOwnerId = 0
+      mainWindow?.webContents.send('capsule:remove', 'console')
     }
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -151,7 +155,10 @@ function openDetachedConsole(target: ConsoleTarget): ApiResult<boolean> {
       nodeName: target.nodeName,
       url: target.url,
       path: target.path ?? '',
-      vendorHint: target.vendorHint
+      vendorHint: target.vendorHint,
+      kind: target.kind,
+      consoleType: target.consoleType,
+      eveHost: target.eveHost
     }
     detachedTabs.push(tab)
     sendDetachedTabs(tab.tabId)
@@ -477,7 +484,12 @@ function registerIpc(): void {
             error: { kind: 'fail', message: err instanceof Error ? err.message : '无法构造 RDP 控制台地址' }
           }
         }
-        return { ok: true, data: { sessionId: randomUUID(), transport: 'rdp', connectUrl: wsUrl } }
+        // 渲染进程无法信任 EVE 自签证书，必须由主进程代理并放行该证书
+        const proxy = await consoleWsProxies.open(wsUrl)
+        if (!proxy.ok) return { ok: false, error: { kind: 'network', message: proxy.error } }
+        const sessionId = randomUUID()
+        sessionProxies.set(sessionId, proxy.id)
+        return { ok: true, data: { sessionId, transport: 'rdp', connectUrl: proxy.url } }
       }
       if (eve.getConsoleMode() === 'h5-only') {
         if (typeof target.path !== 'string' || !target.path) {
@@ -520,6 +532,26 @@ function registerIpc(): void {
   ipcMain.handle('window-console:list', (): DetachedConsoleTab[] =>
     detachedTabs.map((tab) => ({ ...tab }))
   )
+  ipcMain.handle('window-console:minimize-capsule', () => {
+    if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.hide()
+    mainWindow?.webContents.send('capsule:upsert', {
+      id: 'console',
+      label: '控制台',
+      hint: `${detachedTabs.length} 标签`
+    })
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('window-console:restore', () => {
+    mainWindow?.webContents.send('capsule:remove', 'console')
+    if (detachedWindow && !detachedWindow.isDestroyed()) {
+      if (detachedWindow.isMinimized()) detachedWindow.restore()
+      detachedWindow.show()
+      detachedWindow.focus()
+    } else {
+      return { ok: false, error: { kind: 'fail', message: '控制台窗口尚未打开' } }
+    }
+    return { ok: true, data: true }
+  })
   ipcMain.handle(
     'window-console:remove-tab',
     (event, tabId: string): DetachedConsoleTab[] => {
@@ -535,27 +567,6 @@ function registerIpc(): void {
       return detachedTabs.map((tab) => ({ ...tab }))
     }
   )
-  ipcMain.handle('window-console:dock-tab', (event, tabId: string): DetachedConsoleTab[] => {
-    if (detachedOwnerId !== 0 && event.sender.id === detachedOwnerId) {
-      const index = detachedTabs.findIndex((tab) => tab.tabId === tabId)
-      if (index >= 0) {
-        const [tab] = detachedTabs.splice(index, 1)
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('console:redock', { ...tab })
-          if (mainWindow.isMinimized()) mainWindow.restore()
-          mainWindow.show()
-          mainWindow.focus()
-        }
-        if (!detachedTabs.length) {
-          if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
-        } else {
-          sendDetachedTabs()
-        }
-        return detachedTabs.map((item) => ({ ...item }))
-      }
-    }
-    return detachedTabs.map((item) => ({ ...item }))
-  })
   ipcMain.on('console:write', (event, sessionId: string, data: string) => {
     consoles.write(String(sessionId ?? ''), data, event.sender)
   })
@@ -566,6 +577,11 @@ function registerIpc(): void {
     if (bridgeId) {
       vncBridges.close(bridgeId)
       sessionBridges.delete(id)
+    }
+    const proxyId = sessionProxies.get(id)
+    if (proxyId) {
+      consoleWsProxies.close(proxyId)
+      sessionProxies.delete(id)
     }
   })
 
@@ -654,6 +670,8 @@ if (!gotLock) {
     consoles.disposeAll()
     vncBridges.closeAll()
     sessionBridges.clear()
+    consoleWsProxies.closeAll()
+    sessionProxies.clear()
     traffic.stop()
     if (process.platform !== 'darwin') app.quit()
   })

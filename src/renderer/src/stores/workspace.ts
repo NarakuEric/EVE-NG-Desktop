@@ -240,8 +240,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     /**
-     * 切换全部节点的启动预配：逐台 PUT 之后强制重取节点列表并校验 config 是否全部生效。
-     * 只修改节点的启动预配字段，不会删除节点当前已保存的配置；对已运行节点需擦除配置并重启后生效。
+     * 切换全部节点的启动配置：逐台 PUT 之后强制重取节点列表并校验 config 是否全部生效。
+     * 只修改节点的启动配置字段，不会删除节点当前已保存的配置；对已运行节点需擦除配置并重启后生效。
      */
     async applyConfigSet(value: string): Promise<string> {
       if (!this.labPath) return ''
@@ -262,7 +262,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         if (stale.length) {
           const head = stale.slice(0, 4).join('、')
           const suffix = stale.length > 4 ? ` 等 ${stale.length} 台` : ''
-          throw new Error(`预配未完全生效：${head}${suffix} 仍不是目标预配，请刷新后重试`)
+          throw new Error(`启动配置未完全生效：${head}${suffix} 仍不是目标启动配置，请刷新后重试`)
         }
         return message
       } finally {

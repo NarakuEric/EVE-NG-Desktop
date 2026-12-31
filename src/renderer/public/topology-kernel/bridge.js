@@ -573,6 +573,21 @@
       if (!id) return
       send({ type: 'node-dblclick', id: Number(id), name: box.getAttribute('aria-label') || '' })
     })
+    world.addEventListener('contextmenu', function (event) {
+      var target = event.target
+      var box = target && target.closest ? target.closest('.topology-node') : null
+      if (!box) return
+      var id = box.getAttribute('data-node-id')
+      if (!id) return
+      event.preventDefault()
+      send({
+        type: 'node-contextmenu',
+        id: Number(id),
+        name: box.getAttribute('aria-label') || '',
+        x: event.clientX,
+        y: event.clientY
+      })
+    })
   })
 
   if (document.readyState === 'loading') {

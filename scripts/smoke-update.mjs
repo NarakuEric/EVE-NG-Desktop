@@ -133,7 +133,7 @@ try {
   const dlMsg = (await page.locator('.update-dialog .uc-message').innerText()).replace(/\s+/g, ' ')
   log('下载升级失败提示：', dlMsg)
   assert(await installBtn.isEnabled(), '下载失败后更新按钮未恢复可用')
-  await page.locator('.update-dialog .uc-foot-actions .el-button', { hasText: '关闭' }).click()
+  await page.locator('.update-dialog .el-dialog__headerbtn').click()
   await page.waitForTimeout(350)
 
   // 关于面板
@@ -148,7 +148,7 @@ try {
   assert(aboutText.includes('CC BY-NC-SA 4.0'), '关于面板未显示许可协议')
   assert(aboutText.includes('EVE-NG Lab Exam'), '关于面板未显示致谢与借鉴')
   await page.screenshot({ path: join(outDir, '71-about-dialog.png') })
-  await page.locator('.about-dialog .about-actions .el-button', { hasText: '关闭' }).click()
+  await page.locator('.about-dialog .el-dialog__headerbtn').click()
   await page.waitForTimeout(300)
 
   log('UPDATE UI OK')

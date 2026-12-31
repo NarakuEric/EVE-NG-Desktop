@@ -284,12 +284,14 @@ export function normalizeLabMeta(data: unknown, fallbackName = '未命名实验'
 }
 
 /**
- * EVE 节点的启动预配键：'0' 未配置、'1' 默认配置、其余为实验配置集（configset）id。
+ * EVE 节点的启动配置键：'0'（无启动配置）与 '1'（默认配置）在桌面端统一归并为
+ * '1' = 默认（Default），与 EVE-NG Lab Exam 一致；其余为实验已有的启动配置（configset）id。
  * 不同版本 / 页面可能返回 ''、'unconfigured'、'saved' 等别名，统一归一。
  */
 export function configKeyOf(raw: unknown): string {
   const value = String(raw ?? '').trim()
-  if (!value || value === '0' || /^unconfigured$/i.test(value)) return '0'
-  if (value === '1' || /^saved$/i.test(value)) return '1'
+  if (!value || value === '0' || value === '1' || /^(?:unconfigured|saved|default)$/i.test(value)) {
+    return '1'
+  }
   return value
 }

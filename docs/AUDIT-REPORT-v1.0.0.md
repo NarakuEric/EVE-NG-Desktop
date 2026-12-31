@@ -85,3 +85,18 @@
 | S-01 | 开源发布不得携带账号密码与实验缓存 | `.gitignore`、`scripts/release.mjs` | 扩展忽略规则；`npm run release` 增加 Git 跟踪文件与打包白名单预检 |
 
 验证：7 个测试文件 68 项单元测试、双 TypeScript 类型检查、`scripts/smoke-v5.mjs`、`scripts/smoke-ui-polish.mjs`、`scripts/smoke-vnc.mjs`（本地 mock RFB 握手）与 `scripts/smoke-update.mjs` 全部通过。
+
+## 九、v1.2.0 复核与功能修复
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-09 | 关于 / 更新中心 / 抓包弹窗底部「关闭」与右上角「×」重复；顶栏与侧栏展开态两个收起按钮重复 | `AboutDialog.vue`、`UpdateCenterDialog.vue`、`CaptureDialog.vue`、`AppTopbar.vue` | 删除底部关闭按钮与展开态顶栏收起按钮 |
+| P-10 | 画布图例 Serial/POS 多余；未选节点时右侧常驻检查器占位过大；希望右键节点显示卡片 | `TopologyCanvas.vue`、`LabWorkspace.vue`、`NodeInspector.vue`、`topology-kernel/bridge.js`、`stores/ui.ts` | 删除两项图例与常驻侧栏；内核转发 `node-contextmenu`，右键弹出悬浮检查器卡片 |
+| P-11 | 底栏控制台体验多余，希望默认只有独立窗口，抓包与控制台可缩小到右下角胶囊 | `App.vue`、`stores/consoles.ts`、`DockCapsule.vue`、`stores/capsule.ts`、`main/index.ts`、`ConsoleWindow.vue`、`CaptureDialog.vue` | 彻底删除底栏与停靠 IPC；控制台统一独立窗口；新增右下角胶囊收纳抓包与控制台，一键还原 |
+| P-12 | 启动配置术语与选项需与 Lab Exam 一致 | `shared/normalize.ts`、`LabWorkspace.vue`、`NodeInspector.vue`、`main/eve-client.ts` | 「预配」统一改为「启动配置」；`'0'` 与 `'1'` 归一为「默认（Default）」，下拉仅显示默认与已有启动配置 |
+| P-13 | 控制台鼠标右键需提供复制/粘贴/全部选中；VPCS 等输入乱码 | `ConsoleWindow.vue`、`main/telnet.ts`、`shared/console-input.ts` | 新增终端右键菜单；移植 Lab Exam 的键盘门禁、输出净化、Telnet 协商回应与粘贴换行 normalization |
+| P-14 | RDP 连接直接关闭 | `main/console-ws-proxy.ts`、`main/index.ts`、`GuacView.vue` | EVE 自签证书由主进程代理放行（本地 `ws://127.0.0.1` + token），Guacamole 错误指令与重试 |
+| P-15 | 抓包无法定位华为 USG6000v（#24）接口；线缆流量方向不显示；无线覆盖环过大 | `agent/eve-capture-agent.py`、`stores/traffic.ts`、`CaptureDialog.vue`、`shared/wireless.ts`、`TopologyCanvas.vue` | agent 1.4.2 修正 tap 节点号十六进制；流量方向叠加抓包实时报文按协议着色与判向；无线半径缩至约 215px 并可选紧凑/标准/开阔 |
+| P-16 | 认证超时仍弹回登录页 | `shared/auth-message.ts`、`main/eve-client.ts` | EVE Pro 实测超时/并发登录同为 412/unauthorized/90001，按 Lab Exam 统一自动重登并重试；仅 90014 不重登 |
+
+验证：`npm test` 7 个文件 68 项、双 TypeScript 类型检查、`smoke-v6.mjs`、`smoke-graph-consoles.mjs`（真实 RDP/VNC 桌面与线缆流光）、`smoke-ui-polish.mjs`、`smoke-vnc.mjs`、`smoke-update.mjs` 全部通过；capture-agent 1.4.2 已部署至 10.255.255.5。

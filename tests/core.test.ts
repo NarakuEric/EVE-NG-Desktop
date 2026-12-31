@@ -220,10 +220,11 @@ import { configKeyOf } from '@shared/normalize'
 
 describe('startup config key', () => {
   it('normalizes aliases and keeps config set ids', () => {
-    expect(configKeyOf(undefined)).toBe('0')
-    expect(configKeyOf('')).toBe('0')
-    expect(configKeyOf('0')).toBe('0')
-    expect(configKeyOf('unconfigured')).toBe('0')
+    expect(configKeyOf(undefined)).toBe('1')
+    expect(configKeyOf('')).toBe('1')
+    expect(configKeyOf('0')).toBe('1')
+    expect(configKeyOf('unconfigured')).toBe('1')
+    expect(configKeyOf('default')).toBe('1')
     expect(configKeyOf('1')).toBe('1')
     expect(configKeyOf('saved')).toBe('1')
     expect(configKeyOf('2')).toBe('2')

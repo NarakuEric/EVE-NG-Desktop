@@ -21,14 +21,18 @@ function writeFlag(key: string, value: boolean): void {
 interface UiState {
   sidebarCollapsed: boolean
   captureDialogVisible: boolean
+  captureMinimized: boolean
   capturePresetNodeId: number | null
+  nodeCard: { open: boolean; x: number; y: number }
 }
 
 export const useUiStore = defineStore('ui', {
   state: (): UiState => ({
     sidebarCollapsed: readFlag(SIDEBAR_KEY),
     captureDialogVisible: false,
-    capturePresetNodeId: null
+    captureMinimized: false,
+    capturePresetNodeId: null,
+    nodeCard: { open: false, x: 0, y: 0 }
   }),
   actions: {
     toggleSidebar(): void {
@@ -37,10 +41,29 @@ export const useUiStore = defineStore('ui', {
     },
     openCapture(nodeId: number | null = null): void {
       this.capturePresetNodeId = nodeId
+      this.captureMinimized = false
+      this.captureDialogVisible = true
+    },
+    minimizeCapture(): void {
+      this.captureMinimized = true
+    },
+    restoreCapture(): void {
+      this.captureMinimized = false
       this.captureDialogVisible = true
     },
     closeCapture(): void {
       this.captureDialogVisible = false
+      this.captureMinimized = false
+    },
+    openNodeCard(x: number, y: number): void {
+      this.nodeCard = {
+        open: true,
+        x: Math.max(12, Math.min(x + 8, window.innerWidth - 320)),
+        y: Math.max(12, Math.min(y + 8, window.innerHeight - 420))
+      }
+    },
+    closeNodeCard(): void {
+      this.nodeCard.open = false
     }
   }
 })

@@ -4,7 +4,7 @@ import { friendlyAuthMessage, isTimeoutAuthError } from '../src/shared/auth-mess
 
 describe('wireless overlay', () => {
   const ap = { id: 1, name: 'AP1', left: 100, top: 100, status: 2, template: 'wireless_ap' }
-  const sta = { id: 2, name: 'STA1', left: 150, top: 100, status: 2, template: 'station' }
+  const sta = { id: 2, name: 'STA1', left: 120, top: 100, status: 2, template: 'station' }
 
   it('recognizes AP and STA templates', () => {
     expect(isWirelessAp(ap)).toBe(true)
@@ -13,14 +13,15 @@ describe('wireless overlay', () => {
   })
 
   it('computes RSSI zones and signal badges', () => {
-    expect(zoneOf(rssiAt(100))).toBe('core')
-    expect(zoneOf(rssiAt(600))).toBe('mid')
-    expect(zoneOf(rssiAt(1500))).toBe('outer')
-    expect(zoneOf(rssiAt(3000))).toBe('out')
+    expect(zoneOf(rssiAt(20))).toBe('core')
+    expect(zoneOf(rssiAt(60))).toBe('mid')
+    expect(zoneOf(rssiAt(150))).toBe('outer')
+    expect(zoneOf(rssiAt(300))).toBe('out')
     const { coverages, signals } = buildWirelessOverlay([ap, sta])
     expect(coverages).toHaveLength(1)
     expect(coverages[0].outer).toBeGreaterThan(coverages[0].mid)
     expect(coverages[0].mid).toBeGreaterThan(coverages[0].core)
+    expect(coverages[0].outer).toBeLessThan(300)
     expect(signals).toHaveLength(1)
     expect(signals[0].zone).toBe('core')
   })
@@ -35,7 +36,7 @@ describe('auth timeout handling', () => {
   it('only auto-relogs in on session timeout', () => {
     expect(isTimeoutAuthError({ kind: 'auth', code: 90001 })).toBe(true)
     expect(isTimeoutAuthError({ kind: 'auth', code: 401 })).toBe(true)
-    expect(isTimeoutAuthError({ kind: 'auth', code: 412, message: 'unauthorized' })).toBe(false)
+    expect(isTimeoutAuthError({ kind: 'auth', code: 412, message: 'User is not authenticated or session timed out (90001).' })).toBe(true)
     expect(isTimeoutAuthError({ kind: 'auth', code: 90014 })).toBe(false)
     expect(isTimeoutAuthError({ kind: 'fail', code: 90001 })).toBe(false)
   })

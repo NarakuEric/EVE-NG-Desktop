@@ -534,9 +534,13 @@ export interface EveBridge {
   windowConsole: {
     list: () => Promise<DetachedConsoleTab[]>
     removeTab: (tabId: string) => Promise<DetachedConsoleTab[]>
-    dock: (tabId: string) => Promise<DetachedConsoleTab[]>
+    minimizeToCapsule: () => Promise<ApiResult<boolean>>
+    restore: () => Promise<ApiResult<boolean>>
     onTabs: (cb: (state: DetachedTabsState) => void) => () => void
-    onRedock: (cb: (tab: DetachedConsoleTab) => void) => () => void
+  }
+  capsule: {
+    onUpsert: (cb: (item: { id: string; label: string; hint: string }) => void) => () => void
+    onRemove: (cb: (id: string) => void) => () => void
   }
   window: {
     minimize: () => void
