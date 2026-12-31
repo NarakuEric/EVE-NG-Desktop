@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Collection, Delete, Download, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
+import { useTrafficStore } from '@/stores/traffic'
 import { errorMessage } from '@/api'
 import { configKeyOf } from '@shared/normalize'
 import type { NodeAction } from '@shared/types'
 import TopologyCanvas from './TopologyCanvas.vue'
 import NodeInspector from './NodeInspector.vue'
+import TrafficFilterDialog from './TrafficFilterDialog.vue'
+import StartupConfigDialog from './StartupConfigDialog.vue'
 
 const workspace = useWorkspaceStore()
 const session = useSessionStore()
 const ui = useUiStore()
+const traffic = useTrafficStore()
+const filterDialogVisible = ref(false)
+const startupConfigDialogVisible = ref(false)
 
 const meta = computed(() => workspace.snapshot?.meta ?? null)
 const filename = computed(() => {
@@ -66,14 +72,13 @@ const currentPresetKey = computed(() => {
 
 function presetLabel(key: string): string {
   if (key === '1') return '默认（Default）'
-  if (key === 'mixed') return '混合'
   const hit = configSets.value.find((item) => String(item.id) === key)
   return hit ? hit.name : '启动配置 #' + key
 }
 
 const currentPresetLabel = computed(() => {
   if (presetBusy.value) return '切换中…'
-  if (!workspace.totalNodes) return '启动配置'
+  if (!workspace.totalNodes || currentPresetKey.value === 'mixed') return ''
   return presetLabel(currentPresetKey.value)
 })
 
@@ -152,6 +157,10 @@ async function runAll(action: NodeAction): Promise<void> {
 function onMore(command: string | number | object): void {
   if (command === 'export' || command === 'wipe') {
     void runAll(command)
+  } else if (command === 'filters') {
+    filterDialogVisible.value = true
+  } else if (command === 'configs') {
+    startupConfigDialogVisible.value = true
   }
 }
 </script>
@@ -194,7 +203,7 @@ function onMore(command: string | number | object): void {
             title="切换全部节点的启动配置"
           >
             <el-icon v-if="!presetBusy"><Collection /></el-icon>
-            <span class="preset-text ellipsis">启动配置：{{ currentPresetLabel }}</span>
+            <span class="preset-text ellipsis">启动配置{{ currentPresetLabel ? '：' + currentPresetLabel : '' }}</span>
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
           </el-button>
           <template #dropdown>
@@ -238,8 +247,10 @@ function onMore(command: string | number | object): void {
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="export" :icon="Download">导出全部配置</el-dropdown-item>
-              <el-dropdown-item command="wipe" :icon="Delete" divided>擦除全部节点配置（Wipe）</el-dropdown-item>
+              <el-dropdown-item command="filters">流量过滤规则</el-dropdown-item>
+              <el-dropdown-item command="configs">管理启动配置</el-dropdown-item>
+              <el-dropdown-item command="export" :icon="Download" divided>导出全部配置</el-dropdown-item>
+              <el-dropdown-item command="wipe" :icon="Delete">擦除全部节点配置（Wipe）</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -274,6 +285,16 @@ function onMore(command: string | number | object): void {
       </div>
     </div>
 
+    <TrafficFilterDialog
+      v-model="filterDialogVisible"
+      :lab-path="workspace.labPath"
+      @changed="traffic.sync()"
+    />
+    <StartupConfigDialog
+      v-model="startupConfigDialogVisible"
+      :lab-path="workspace.labPath"
+      @changed="workspace.loadLabSnapshot()"
+    />
   </div>
 </template>
 

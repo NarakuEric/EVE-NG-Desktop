@@ -116,7 +116,8 @@ function openCapture(): void {
     ElMessage.info('节点尚未运行，启动后再抓包')
     return
   }
-  ui.openCapture(current.id)
+  ui.openCapture(current.id, current.name)
+  ui.closeNodeCard()
 }
 
 async function openConsole(): Promise<void> {
@@ -209,8 +210,8 @@ async function openConsole(): Promise<void> {
         >
           打开控制台
         </el-button>
-        <el-button :icon="Aim" :disabled="node.status !== 2" title="应用内抓包（capture-agent）" @click="openCapture">
-          抓包
+        <el-button :icon="Aim" :disabled="node.status !== 2" title="为该节点单独打开抓包窗口" @click="openCapture">
+          新建抓包
         </el-button>
         <el-button
           :icon="Download"

@@ -39,11 +39,21 @@ export const useUiStore = defineStore('ui', {
       this.sidebarCollapsed = !this.sidebarCollapsed
       writeFlag(SIDEBAR_KEY, this.sidebarCollapsed)
     },
-    openCapture(nodeId: number | null = null): void {
+    openCapture(
+      nodeId: number | null = null,
+      nodeName?: string,
+      ifaceId?: number | null,
+      ifaceName?: string
+    ): void {
       this.capturePresetNodeId = nodeId
       this.captureMinimized = false
       this.captureDialogVisible = true
-      void window.eve.captureWindow.open()
+      void window.eve.captureWindow.open({
+        nodeId: nodeId ?? undefined,
+        nodeName,
+        ifaceId: ifaceId ?? undefined,
+        ifaceName
+      })
     },
     minimizeCapture(): void {
       this.captureMinimized = true

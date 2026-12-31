@@ -21,6 +21,7 @@ import type {
   CaptureAgentSession,
   CapturePacketWire,
   CaptureStreamEvent,
+  CaptureWindowInit,
   EveInterface
 } from '@shared/types'
 
@@ -119,6 +120,11 @@ const selectedNode = computed(
 const selectedIface = computed(
   () => interfaces.value.find((item) => item.id === selectedIfaceId.value) ?? null
 )
+const captureTargetLabel = computed(() => {
+  const node = session.value?.nodeName || selectedNode.value?.name || ''
+  const iface = session.value?.ifaceName || selectedIface.value?.name || ''
+  return node ? (iface ? `${node} · ${iface}` : node) : ''
+})
 
 async function loadInterfaces(nodeId: number | null): Promise<void> {
   interfaces.value = []
@@ -704,13 +710,31 @@ watch(
   }
 )
 
+let offInit: (() => void) | null = null
+
+function applyWindowInit(init: CaptureWindowInit | null): void {
+  if (!init || !props.standalone) return
+  ui.capturePresetNodeId = init.presetNodeId ?? null
+  if (init.presetNodeId) {
+    selectedNodeId.value = init.presetNodeId
+    void loadInterfaces(init.presetNodeId)
+    if (init.presetIfaceId) selectedIfaceId.value = init.presetIfaceId
+  }
+}
+
 onMounted(() => {
   offEvents = window.eve.capture.onEvent(handleEvent)
+  if (props.standalone) {
+    offInit = window.eve.captureWindow.onInit(applyWindowInit)
+    void window.eve.captureWindow.initState().then(applyWindowInit)
+  }
 })
 
 onBeforeUnmount(() => {
   offEvents?.()
   offEvents = null
+  offInit?.()
+  offInit = null
   stopQuietly()
   if (rateTimer) {
     clearInterval(rateTimer)
@@ -745,7 +769,8 @@ const previewLabel = computed(() => {
       <div class="capx-head">
         <div class="capx-title">
           <span class="capx-dot" :class="{ live: capturing }" aria-hidden="true"></span>
-          <b>应用内抓包</b>
+          <b>抓包</b>
+          <span v-if="captureTargetLabel" class="capx-target">{{ captureTargetLabel }}</span>
           <span v-if="agentHealth" class="capx-badge ok">
             capture-agent {{ agentHealth.version }} · {{ agentHealth.tcpdumpVersion || 'tcpdump' }}
           </span>
@@ -1083,6 +1108,13 @@ const previewLabel = computed(() => {
   50% {
     opacity: 0.45;
   }
+}
+
+.capx-target {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .capx-badge {

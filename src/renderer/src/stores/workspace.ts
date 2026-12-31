@@ -249,15 +249,24 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.actionBusy = 'configset'
       const target = configKeyOf(value)
       try {
-        const message = await unwrap(window.eve.applyConfigSet(this.labPath, value))
-        // EVE 写入 .unl 后立刻读取可能仍是旧值：稍等并强制刷新，最多重试 4 次直到全部生效
-        let stale: string[] = []
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 400 : 600))
-          await this.refreshNodes(true, true)
-          const nodes = this.snapshot?.nodes ?? []
-          stale = nodes.filter((node) => configKeyOf(node.config) !== target).map((node) => node.name)
-          if (!stale.length) break
+        // EVE Pro 7.4 提供一键应用接口；失败或个别节点未生效时回退到逐台串行写入
+        const fast = await window.eve.startupConfigs.applyAll(this.labPath, target).catch(() => null)
+        let message = fast?.ok ? '已切换启动配置' : await unwrap(window.eve.applyConfigSet(this.labPath, value))
+        const verify = async (): Promise<string[]> => {
+          let stale: string[] = []
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 400 : 600))
+            await this.refreshNodes(true, true)
+            const nodes = this.snapshot?.nodes ?? []
+            stale = nodes.filter((node) => configKeyOf(node.config) !== target).map((node) => node.name)
+            if (!stale.length) break
+          }
+          return stale
+        }
+        let stale = await verify()
+        if (stale.length) {
+          message = await unwrap(window.eve.applyConfigSet(this.labPath, value))
+          stale = await verify()
         }
         if (stale.length) {
           const head = stale.slice(0, 4).join('、')

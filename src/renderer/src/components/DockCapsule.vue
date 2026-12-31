@@ -5,9 +5,11 @@ import { useUiStore } from '@/stores/ui'
 const capsule = useCapsuleStore()
 const ui = useUiStore()
 
-function restore(id: 'capture' | 'console'): void {
+function restore(id: string): void {
   capsule.remove(id)
-  if (id === 'capture') {
+  if (id.startsWith('capture:')) {
+    void window.eve.captureWindow.restore(id)
+  } else if (id === 'capture') {
     ui.restoreCapture()
   } else {
     void window.eve.windowConsole.restore()
@@ -24,7 +26,7 @@ function restore(id: 'capture' | 'console'): void {
       :title="`还原${item.label}`"
       @click="restore(item.id)"
     >
-      <el-icon><Aim v-if="item.id === 'capture'" /><Monitor v-else /></el-icon>
+      <el-icon><Aim v-if="item.id.startsWith('capture')" /><Monitor v-else /></el-icon>
       <span>{{ item.label }}</span>
       <small v-if="item.hint">{{ item.hint }}</small>
     </el-button>

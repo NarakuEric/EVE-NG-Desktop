@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import type {
   CaptureFlowHint,
+  CaptureWindowInit,
+  CaptureWindowOpenOpts,
   CaptureReplayPayload,
   CaptureStreamEvent,
   ConsoleDataEvent,
@@ -10,6 +12,9 @@ import type {
   EveBridge,
   LocalInstallPickResult,
   SharedWorkspaceState,
+  StartupConfigInfo,
+  TrafficFilterInfo,
+  TrafficFilterInput,
   TrafficMatchInfo,
   UpdateCheckResult,
   UpdateInstallResult,
@@ -64,6 +69,11 @@ const api: EveBridge = {
     start: () => ipcRenderer.invoke('traffic:start'),
     stop: () => ipcRenderer.invoke('traffic:stop'),
     filters: (labPath) => ipcRenderer.invoke('traffic:filters', labPath),
+    addFilter: (labPath, input) => ipcRenderer.invoke('traffic:add-filter', labPath, input),
+    updateFilter: (labPath, uuid, input) =>
+      ipcRenderer.invoke('traffic:update-filter', labPath, uuid, input),
+    deleteFilter: (labPath, uuid) => ipcRenderer.invoke('traffic:delete-filter', labPath, uuid),
+    activateFilters: (labPath) => ipcRenderer.invoke('traffic:activate-filters', labPath),
     setEnabled: (enabled) => ipcRenderer.invoke('traffic:set-enabled', enabled),
     isEnabled: () => ipcRenderer.invoke('traffic:is-enabled'),
     onEnabled: (cb) => {
@@ -90,12 +100,29 @@ const api: EveBridge = {
       return () => ipcRenderer.removeListener('window-console:tabs', listener)
     }
   },
+  startupConfigs: {
+    add: (labPath, name) => ipcRenderer.invoke('startup-configs:add', labPath, name),
+    rename: (labPath, id, name) => ipcRenderer.invoke('startup-configs:rename', labPath, id, name),
+    remove: (labPath, id) => ipcRenderer.invoke('startup-configs:remove', labPath, id),
+    listConfigs: (labPath, cfsid) => ipcRenderer.invoke('startup-configs:list', labPath, cfsid),
+    getNodeConfigText: (labPath, nodeId, cfsid) =>
+      ipcRenderer.invoke('startup-configs:get-node', labPath, nodeId, cfsid),
+    putConfig: (labPath, configId, payload) =>
+      ipcRenderer.invoke('startup-configs:put', labPath, configId, payload),
+    applyAll: (labPath, key) => ipcRenderer.invoke('startup-configs:apply-all', labPath, key)
+  },
   captureWindow: {
-    open: () => ipcRenderer.invoke('capture-window:open'),
+    open: (opts) => ipcRenderer.invoke('capture-window:open', opts),
     minimizeToCapsule: () => ipcRenderer.invoke('capture-window:minimize-capsule'),
-    restore: () => ipcRenderer.invoke('capture-window:restore'),
+    restore: (capsuleId) => ipcRenderer.invoke('capture-window:restore', capsuleId),
     close: () => ipcRenderer.send('capture-window:close'),
     updateCapsule: (hint) => ipcRenderer.send('capture-window:update-capsule', hint),
+    initState: () => ipcRenderer.invoke('capture-window:init-state'),
+    onInit: (cb) => {
+      const listener = (_event: IpcRendererEvent, init: CaptureWindowInit): void => cb(init)
+      ipcRenderer.on('capture-window:init', listener)
+      return () => ipcRenderer.removeListener('capture-window:init', listener)
+    },
     emitFlow: (payload) => ipcRenderer.send('capture:flow', payload),
     onFlow: (cb) => {
       const listener = (_event: IpcRendererEvent, payload: CaptureFlowHint): void => cb(payload)

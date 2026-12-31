@@ -23,7 +23,10 @@ import type {
   JsResponse,
   LabSnapshot,
   NodeAction,
-  NodePositionMove
+  NodePositionMove,
+  StartupConfigInfo,
+  TrafficFilterInfo,
+  TrafficFilterInput
 } from '@shared/types'
 import {
   normalizeConfigSets,
@@ -160,7 +163,7 @@ export class EveClient {
   }
 
   /** EVE Pro 流量洞察过滤规则（带颜色，用于线缆流量动画着色） */
-  async getLabFilters(path: string): Promise<ApiResult<{ uuid: string; color: string; title: string }[]>> {
+  async getLabFilters(path: string): Promise<ApiResult<TrafficFilterInfo[]>> {
     const res = await this.request<unknown>('GET', `/labs/${encodePath(path)}/filter`)
     if (!res.ok) return res
     const raw = Array.isArray(res.data) ? res.data : []
@@ -170,11 +173,142 @@ export class EveClient {
         return {
           uuid: String(obj.uuid ?? obj.filter_uuid ?? obj.id ?? ''),
           color: String(obj.color ?? ''),
-          title: String(obj.title ?? obj.name ?? '')
+          title: String(obj.title ?? obj.name ?? ''),
+          expr: String(obj.filter_expr ?? obj.expr ?? ''),
+          enabled: Number(obj.enabled ?? 1),
+          timeout: Number(obj.timeout ?? 5000)
         }
       })
       .filter((item) => item.uuid)
     return { ok: true, data: list }
+  }
+
+  async addLabFilter(path: string, input: TrafficFilterInput): Promise<ApiResult<string>> {
+    const res = await this.request<{ filter_uuid?: string; uuid?: string }>(
+      'POST',
+      `/labs/${encodePath(path)}/filter`,
+      {
+        body: {
+          filter_expr: String(input.expr || '').trim(),
+          title: String(input.title || input.expr || '').trim(),
+          color: input.color || '#38bdf8',
+          enabled: input.enabled === false ? 0 : 1,
+          timeout: Number(input.timeout) || 5000
+        }
+      }
+    )
+    if (!res.ok) return res
+    return { ok: true, data: String(res.data?.filter_uuid ?? res.data?.uuid ?? '') }
+  }
+
+  async updateLabFilter(
+    path: string,
+    uuid: string,
+    input: TrafficFilterInput
+  ): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>('PUT', `/labs/${encodePath(path)}/filter/${encodeURIComponent(uuid)}`, {
+      body: {
+        filter_expr: String(input.expr || '').trim(),
+        title: String(input.title || input.expr || '').trim(),
+        color: input.color || '#38bdf8',
+        enabled: input.enabled === false ? 0 : 1,
+        timeout: Number(input.timeout) || 5000
+      }
+    })
+    if (!res.ok) return res
+    return { ok: true, data: true }
+  }
+
+  async deleteLabFilter(path: string, uuid: string): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>(
+      'DELETE',
+      `/labs/${encodePath(path)}/filter/${encodeURIComponent(uuid)}`
+    )
+    if (!res.ok) return res
+    return { ok: true, data: true }
+  }
+
+  async activateLabFilters(path: string): Promise<ApiResult<{ activated?: number }>> {
+    return this.request<{ activated?: number }>('POST', `/labs/${encodePath(path)}/filter/activate`)
+  }
+
+  async addConfigSet(path: string, name: string): Promise<ApiResult<number>> {
+    const res = await this.request<{ id?: number }>('POST', `/labs/${encodePath(path)}/configsets`, {
+      body: { name: String(name || '').trim() }
+    })
+    if (!res.ok) return res
+    return { ok: true, data: Number(res.data?.id ?? 0) }
+  }
+
+  async renameConfigSet(path: string, id: number, name: string): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>('PUT', `/labs/${encodePath(path)}/configsets/${id}`, {
+      body: { name: String(name || '').trim() }
+    })
+    if (!res.ok) return res
+    return { ok: true, data: true }
+  }
+
+  async deleteConfigSet(path: string, id: number): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>('DELETE', `/labs/${encodePath(path)}/configsets/${id}`)
+    if (!res.ok) return res
+    return { ok: true, data: true }
+  }
+
+  async getLabConfigs(path: string, cfsid: string): Promise<ApiResult<StartupConfigInfo[]>> {
+    const res = await this.request<unknown>('POST', `/labs/${encodePath(path)}/configs`, {
+      body: { cfsid: String(cfsid) }
+    })
+    if (!res.ok) return res
+    const raw = res.data
+    const entries: [string, unknown][] = Array.isArray(raw)
+      ? raw.map((item, i) => [String(i), item])
+      : raw && typeof raw === 'object'
+        ? Object.entries(raw as Record<string, unknown>)
+        : []
+    const list = entries
+      .map(([key, item]) => {
+        const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
+        return {
+          id: String(obj.id ?? key),
+          nodeId: Number(obj.node ?? obj.node_id ?? obj.id ?? key),
+          data: String(obj.configdata ?? obj.data ?? obj.content ?? ''),
+          cfsid: String(obj.cfsid ?? cfsid)
+        }
+      })
+      .filter((item) => item.nodeId > 0)
+    return { ok: true, data: list }
+  }
+
+  async getNodeConfigText(path: string, nodeId: number, cfsid: string): Promise<ApiResult<string>> {
+    const res = await this.request<{ data?: string }>(
+      'POST',
+      `/labs/${encodePath(path)}/configs/${nodeId}`,
+      { body: { cfsid: String(cfsid) } }
+    )
+    if (!res.ok) return res
+    return { ok: true, data: String(res.data?.data ?? '') }
+  }
+
+  async putNodeConfig(
+    path: string,
+    configId: string | number,
+    payload: { id: number; data: string; cfsid: string | number }
+  ): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>(
+      'PUT',
+      `/labs/${encodePath(path)}/configs/${encodeURIComponent(String(configId))}`,
+      { body: payload }
+    )
+    if (!res.ok) return res
+    return { ok: true, data: true }
+  }
+
+  async applyConfigSetAll(path: string, key: string): Promise<ApiResult<boolean>> {
+    const res = await this.request<unknown>('PUT', `/labs/${encodePath(path)}/configs/apply`, {
+      body: { config: String(key) }
+    })
+    if (!res.ok) return res
+    return { ok: true, data: true }
   }
 
   setConsoleMode(mode: ConsoleMode): void {
@@ -378,7 +512,7 @@ export class EveClient {
   private async request<T>(
     method: Method,
     path: string,
-    options: { timeout?: number } = {}
+    options: { timeout?: number; body?: unknown } = {}
   ): Promise<ApiResult<T>> {
     const res = await this.rawRequest<T>(method, path, options)
     if (!res.ok) return res
@@ -574,46 +708,57 @@ export class EveClient {
       return { ok: false, error: { kind: 'auth', message: '尚未连接服务器' } }
     }
     if (!this.loggedIn) {
-      return { ok: false, error: { kind: 'auth', message: '登录已失效，请重新登录' } }
+      const relogin = await this.reloginSilently()
+      if (!relogin.ok) return { ...relogin, error: relogin.error }
     }
-    try {
-      const res = await this.http.request<{ ok?: boolean; data?: T; message?: string }>({
-        method,
-        url: `/capture-web${path}`,
-        data: options.data,
-        timeout: options.timeout ?? 15000,
-        validateStatus: () => true
-      })
-      const status = res.status
-      if (status === 401 || status === 412) {
-        this.loggedIn = false
-        return {
-          ok: false,
-          error: { kind: 'auth', message: '抓包服务认证失败：EVE 登录会话无效或已过期', code: status }
-        }
+    const send = async (): Promise<
+      ApiResult<{ status: number; body: { ok?: boolean; data?: T; message?: string } | null }>
+    > => {
+      try {
+        const res = await this.http!.request<{ ok?: boolean; data?: T; message?: string }>({
+          method,
+          url: `/capture-web${path}`,
+          data: options.data,
+          timeout: options.timeout ?? 15000,
+          validateStatus: () => true
+        })
+        return { ok: true, data: { status: res.status, body: res.data } }
+      } catch (err) {
+        return { ok: false, error: networkError(err) }
       }
-      const body = res.data
-      if (!body || typeof body !== 'object') {
-        const hint =
-          status === 404
-            ? '（请确认 EVE 主机已安装 capture-agent 且 Apache 反代 /api/capture-web/ 已生效）'
-            : ''
-        return {
-          ok: false,
-          error: { kind: 'protocol', message: `抓包服务返回了非 JSON 响应（HTTP ${status}）${hint}`, code: status }
-        }
-      }
-      if (status >= 200 && status < 300 && body.ok !== false) {
-        return { ok: true, data: (body.data !== undefined ? body.data : body) as T }
-      }
-      const message =
-        typeof body.message === 'string' && body.message
-          ? body.message
-          : `抓包服务请求失败（HTTP ${status}）`
-      return { ok: false, error: { kind: status === 403 ? 'forbidden' : 'fail', message, code: status } }
-    } catch (err) {
-      return { ok: false, error: networkError(err) }
     }
+    let sent = await send()
+    if (!sent.ok) return { ok: false, error: sent.error }
+    let { status, body } = sent.data
+    // capture-agent 复用 EVE 登录 Cookie；会话轮换 / 超时后自动续期一次再重试
+    if (status === 401 || status === 412) {
+      const relogin = await this.reloginSilently()
+      if (!relogin.ok) {
+        return { ok: false, error: { ...relogin.error, message: friendlyAuthMessage(relogin.error.message) } }
+      }
+      sent = await send()
+      if (!sent.ok) return { ok: false, error: sent.error }
+      status = sent.data.status
+      body = sent.data.body
+    }
+    if (!body || typeof body !== 'object') {
+      const hint =
+        status === 404
+          ? '（请确认 EVE 主机已安装 capture-agent 且 Apache 反代 /api/capture-web/ 已生效）'
+          : ''
+      return {
+        ok: false,
+        error: { kind: 'protocol', message: `抓包服务返回了非 JSON 响应（HTTP ${status}）${hint}`, code: status }
+      }
+    }
+    if (status >= 200 && status < 300 && body.ok !== false) {
+      return { ok: true, data: (body.data !== undefined ? body.data : body) as T }
+    }
+    const message =
+      typeof body.message === 'string' && body.message
+        ? body.message
+        : `抓包服务请求失败（HTTP ${status}）`
+    return { ok: false, error: { kind: status === 403 ? 'forbidden' : 'fail', message, code: status } }
   }
 
   async captureAgentHealth(): Promise<ApiResult<CaptureAgentHealth>> {

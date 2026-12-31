@@ -481,6 +481,40 @@ export interface TrafficFilterInfo {
   uuid: string
   color: string
   title: string
+  expr: string
+  enabled: number
+  timeout: number
+}
+
+export interface TrafficFilterInput {
+  expr: string
+  title?: string
+  color?: string
+  enabled?: boolean
+  timeout?: number
+}
+
+export interface StartupConfigInfo {
+  id: string
+  nodeId: number
+  data: string
+  cfsid: string
+}
+
+export interface CaptureWindowOpenOpts {
+  key?: string
+  label?: string
+  nodeId?: number | null
+  nodeName?: string
+  ifaceId?: number | null
+  ifaceName?: string
+}
+
+export interface CaptureWindowInit {
+  key: string
+  label: string
+  presetNodeId?: number | null
+  presetIfaceId?: number | null
 }
 
 export interface CaptureFlowHint {
@@ -540,6 +574,10 @@ export interface EveBridge {
     start: () => Promise<ApiResult<boolean>>
     stop: () => Promise<ApiResult<boolean>>
     filters: (labPath: string) => Promise<ApiResult<TrafficFilterInfo[]>>
+    addFilter: (labPath: string, input: TrafficFilterInput) => Promise<ApiResult<string>>
+    updateFilter: (labPath: string, uuid: string, input: TrafficFilterInput) => Promise<ApiResult<boolean>>
+    deleteFilter: (labPath: string, uuid: string) => Promise<ApiResult<boolean>>
+    activateFilters: (labPath: string) => Promise<ApiResult<{ activated: number }>>
     setEnabled: (enabled: boolean) => Promise<boolean>
     isEnabled: () => Promise<boolean>
     onEnabled: (cb: (enabled: boolean) => void) => () => void
@@ -554,12 +592,27 @@ export interface EveBridge {
     restore: () => Promise<ApiResult<boolean>>
     onTabs: (cb: (state: DetachedTabsState) => void) => () => void
   }
+  startupConfigs: {
+    add: (labPath: string, name: string) => Promise<ApiResult<number>>
+    rename: (labPath: string, id: number, name: string) => Promise<ApiResult<boolean>>
+    remove: (labPath: string, id: number) => Promise<ApiResult<boolean>>
+    listConfigs: (labPath: string, cfsid: string) => Promise<ApiResult<StartupConfigInfo[]>>
+    getNodeConfigText: (labPath: string, nodeId: number, cfsid: string) => Promise<ApiResult<string>>
+    putConfig: (
+      labPath: string,
+      configId: string | number,
+      payload: { id: number; data: string; cfsid: string | number }
+    ) => Promise<ApiResult<boolean>>
+    applyAll: (labPath: string, key: string) => Promise<ApiResult<boolean>>
+  }
   captureWindow: {
-    open: () => Promise<ApiResult<boolean>>
+    open: (opts?: CaptureWindowOpenOpts) => Promise<ApiResult<boolean>>
     minimizeToCapsule: () => Promise<ApiResult<boolean>>
-    restore: () => Promise<ApiResult<boolean>>
+    restore: (capsuleId?: string) => Promise<ApiResult<boolean>>
     close: () => void
     updateCapsule: (hint: string) => void
+    initState: () => Promise<CaptureWindowInit | null>
+    onInit: (cb: (init: CaptureWindowInit) => void) => () => void
     emitFlow: (payload: CaptureFlowHint) => void
     onFlow: (cb: (payload: CaptureFlowHint) => void) => () => void
   }

@@ -1,11 +1,11 @@
 {
-  "version": "1.3.1",
-  "buildId": "1.3.1+20270101-0436",
-  "builtAt": "2026-12-31T20:36:31.903Z",
-  "fileName": "EVE-NG Desktop Setup 1.3.1.exe",
-  "size": 98045306,
-  "sha512": "6e9f313a3ffafdcfc133895b6f2b1a0a37d57c87359012e92a1c4346e99aa042291abd229ec2411bdc22ff916b30b53a2490f666326ef5a4494ba014a45e54c1",
-  "notes": "修正 v1.3.0 的抓包窗口拖动与文案问题，并让线缆流光开箱即用。\n\n- **抓包窗口可拖动**：独立抓包窗口的标题栏原先被 `append-to-body` 的 scoped CSS 漏掉，未生效 `-webkit-app-region: drag`；改为全局样式后标题栏可拖动窗口，右上角「收进胶囊 / 最小化 / 关闭」三个按钮单独设为 `no-drag`，点击正常。\n- **开始抓包自动点亮线缆流量**：点击「开始抓包」时自动开启「流量」开关并跨窗口同步，不必再先手动点「流量」也能看到双向流光；按钮悬停提示标出协议配色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝等）。\n- **线缆流量数据来源**：EVE Pro `/traffic-ws` 可在未打开抓包时独立驱动流光（需在 EVE 端配置流量洞察过滤规则）；未配置规则时由应用内抓包实时报文驱动。流光按报文协议着色。\n- **关于面板文案重写**：标题、简介、信息行、许可说明与致谢全部改为简洁自然的表达，去掉「本人……它的……」等绕口句式和重复的官方声明/GitHub 入口；同步润色 `author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md` 与 `README`。\n- **更新中心按钮归位**：「下载并安装更新」「选择本地安装包」「重新检查」「官方 Release 页面」全部放在弹窗底部一行，说明文字置于按钮下方。",
+  "version": "1.4.0",
+  "buildId": "1.4.0+20270101-0512",
+  "builtAt": "2026-12-31T21:12:34.513Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.0.exe",
+  "size": 98048607,
+  "sha512": "1fb4bbe19152a2ae2be1bce910ccf786fd31662b75ec2ae6a0d24375e09c535e54204e899e9588b605f040e1c464e11c3ad0f0713da750a78bedd80aca792f1c",
+  "notes": "在应用内实现 EVE 流量过滤规则与启动配置管理，支持按节点同时打开多个抓包窗口。\n\n- **流量过滤规则**：实验「更多 → 流量过滤规则」中可按 EVE Pro 接口增删改查 BPF/显示过滤表达式、颜色、启用状态，并一键「激活到实验」。激活后在**不打开抓包窗口**的情况下，EVE `/traffic-ws` 也能驱动线缆流光并按规则颜色与协议着色。\n- **启动配置管理**：实验「更多 → 管理启动配置」中可新建 / 重命名 / 删除独立启动配置（`/configsets`），并把某个节点的当前启动配置写入指定配置（`/configs/{id}`）；切换全部节点启动配置优先走 EVE 一键应用接口（`/configs/apply`），失败时回退逐台串行写入。启动配置显示移除「混合」状态，下拉仅「默认（Default）」与已添加的启动配置。\n- **每节点独立抓包窗口**：节点卡片「新建抓包」为所选节点打开专属抓包窗口，多个节点可同时抓包；重复点击同一节点复用其窗口，画布工具栏「抓包」打开通用窗口；每个窗口都能独立移动到不同屏幕、独立收进右下角胶囊并还原。\n- **掉线自动续期**：抓包服务（capture-agent）复用 EVE 登录 Cookie，会话轮换 / 过期返回 401/412 时自动重登并重试一次，不再显示「账号掉线」需要重开应用。\n- **文案修正**：抓包窗口标题由「应用内抓包」改为「抓包 · 节点 · 接口」，节点卡片按钮改为「新建抓包」，统一清理「应用内」冗余表述。",
   "keyId": "narakueric-2027-01",
-  "signature": "A74btUFmkDu2xJVzAr/j0gosNAOibeM4H3tmd1p2AgM9QhOj71i5V3cr6WmbJnHkfB0sqpApmpAFhsJjRj2lBw=="
+  "signature": "cfj/FrnY7zPVTz2IKflGe46Yz8SgNrNRFL8enlZvuMxikVdAH4xgD8YWNqOa2i5P2oaPLWcvEiNRN6p8xg+QBw=="
 }

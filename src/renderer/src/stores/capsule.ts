@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 
 export interface CapsuleItem {
-  id: 'capture' | 'console'
+  id: string
   label: string
   hint: string
 }

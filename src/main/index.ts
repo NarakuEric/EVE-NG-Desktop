@@ -15,7 +15,10 @@ import type {
   LocalTopologyPicture,
   LoginPayload,
   NodeAction,
-  NodePositionMove
+  NodePositionMove,
+  CaptureWindowInit,
+  CaptureWindowOpenOpts,
+  TrafficFilterInput
 } from '@shared/types'
 import { EveClient } from './eve-client'
 import { loadProfile, saveProfile, updateStoredConsoleMode } from './store'
@@ -144,8 +147,15 @@ function ensureDetachedWindow(): BrowserWindow {
   return win
 }
 
-// 抓包独立窗口：可跨双屏自由移动，与控制台窗口互不阻塞、可同时显示与操作
-let captureWindow: BrowserWindow | null = null
+// 抓包独立窗口：按节点 / 会话支持多个窗口同时抓包，可跨双屏自由移动
+interface CaptureWindowEntry {
+  key: string
+  label: string
+  win: BrowserWindow
+  opts: CaptureWindowOpenOpts
+  init: CaptureWindowInit
+}
+const captureWindows = new Map<string, CaptureWindowEntry>()
 let sharedWorkspace: { labPath: string; snapshot: unknown } = { labPath: '', snapshot: null }
 let sharedTrafficEnabled = false
 
@@ -183,9 +193,37 @@ function saveCaptureBounds(win: BrowserWindow): void {
   }
 }
 
-function ensureCaptureWindow(): BrowserWindow {
-  if (captureWindow && !captureWindow.isDestroyed()) return captureWindow
+function captureCapsuleId(key: string): string {
+  return `capture:${key}`
+}
+
+function captureEntryOf(webContents: Electron.WebContents): CaptureWindowEntry | undefined {
+  for (const entry of captureWindows.values()) {
+    if (!entry.win.isDestroyed() && entry.win.webContents.id === webContents.id) return entry
+  }
+  return undefined
+}
+
+function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEntry {
+  const key = String(opts.key || (opts.nodeId ? `node:${opts.nodeId}` : 'general'))
+  const existing = captureWindows.get(key)
+  if (existing && !existing.win.isDestroyed()) {
+    if (existing.win.isMinimized()) existing.win.restore()
+    existing.win.show()
+    existing.win.focus()
+    existing.opts = opts
+    existing.init = {
+      key,
+      label: existing.label,
+      presetNodeId: opts.nodeId ?? null,
+      presetIfaceId: opts.ifaceId ?? null
+    }
+    existing.win.webContents.send('capture-window:init', existing.init)
+    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+    return existing
+  }
   const bounds = readCaptureBounds()
+  const label = String(opts.label || (opts.nodeName ? opts.nodeName : '通用'))
   const win = new BrowserWindow({
     ...(bounds ?? { width: 1240, height: 760 }),
     minWidth: 760,
@@ -194,7 +232,7 @@ function ensureCaptureWindow(): BrowserWindow {
     show: false,
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#0e1a2b',
-    title: '应用内抓包 · EVE-NG Desktop',
+    title: `抓包 · ${label} · EVE-NG Desktop`,
     webPreferences: {
       preload: preloadPath(),
       sandbox: false,
@@ -203,7 +241,14 @@ function ensureCaptureWindow(): BrowserWindow {
       spellcheck: false
     }
   })
-  captureWindow = win
+  const entry: CaptureWindowEntry = {
+    key,
+    label,
+    win,
+    opts,
+    init: { key, label, presetNodeId: opts.nodeId ?? null, presetIfaceId: opts.ifaceId ?? null }
+  }
+  captureWindows.set(key, entry)
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) {
       win.show()
@@ -211,18 +256,16 @@ function ensureCaptureWindow(): BrowserWindow {
     }
   })
   win.webContents.on('did-finish-load', () => {
-    if (captureWindow === win) {
-      win.webContents.send('workspace:sync', sharedWorkspace)
-      win.webContents.send('traffic:enabled', sharedTrafficEnabled)
-    }
+    if (captureWindows.get(key) !== entry) return
+    win.webContents.send('workspace:sync', sharedWorkspace)
+    win.webContents.send('traffic:enabled', sharedTrafficEnabled)
+    win.webContents.send('capture-window:init', entry.init)
   })
   win.on('moved', () => saveCaptureBounds(win))
   win.on('resized', () => saveCaptureBounds(win))
   win.on('closed', () => {
-    if (captureWindow === win) {
-      captureWindow = null
-      mainWindow?.webContents.send('capsule:remove', 'capture')
-    }
+    if (captureWindows.get(key) === entry) captureWindows.delete(key)
+    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => {
@@ -235,12 +278,16 @@ function ensureCaptureWindow(): BrowserWindow {
     }
   })
   const loc = rendererLocation('capture')
-  if (loc.url) {
-    void win.loadURL(loc.url)
+  const url = loc.url ? new URL(loc.url) : null
+  if (url) url.searchParams.set('cid', key)
+  const query = loc.query ? { ...loc.query, cid: key } : { cid: key }
+  if (url) {
+    void win.loadURL(url.toString())
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query })
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
-  return win
+  mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+  return entry
 }
 
 /** 把节点控制台加入「独立窗口控制台」：同一节点已打开则聚焦已有标签，否则新增标签并复用窗口 */
@@ -481,6 +528,45 @@ function registerIpc(): void {
     return { ok: true, data: true }
   })
   ipcMain.handle('traffic:filters', (_event, labPath: string) => eve.getLabFilters(String(labPath ?? '')))
+  ipcMain.handle('traffic:add-filter', (_event, labPath: string, input: TrafficFilterInput) =>
+    eve.addLabFilter(String(labPath ?? ''), input)
+  )
+  ipcMain.handle('traffic:update-filter', (_event, labPath: string, uuid: string, input: TrafficFilterInput) =>
+    eve.updateLabFilter(String(labPath ?? ''), String(uuid ?? ''), input)
+  )
+  ipcMain.handle('traffic:delete-filter', (_event, labPath: string, uuid: string) =>
+    eve.deleteLabFilter(String(labPath ?? ''), String(uuid ?? ''))
+  )
+  ipcMain.handle('traffic:activate-filters', (_event, labPath: string) =>
+    eve.activateLabFilters(String(labPath ?? ''))
+  )
+  ipcMain.handle('startup-configs:add', (_event, labPath: string, name: string) =>
+    eve.addConfigSet(String(labPath ?? ''), String(name ?? ''))
+  )
+  ipcMain.handle('startup-configs:rename', (_event, labPath: string, id: number, name: string) =>
+    eve.renameConfigSet(String(labPath ?? ''), Number(id), String(name ?? ''))
+  )
+  ipcMain.handle('startup-configs:remove', (_event, labPath: string, id: number) =>
+    eve.deleteConfigSet(String(labPath ?? ''), Number(id))
+  )
+  ipcMain.handle('startup-configs:list', (_event, labPath: string, cfsid: string) =>
+    eve.getLabConfigs(String(labPath ?? ''), String(cfsid ?? 'default'))
+  )
+  ipcMain.handle('startup-configs:get-node', (_event, labPath: string, nodeId: number, cfsid: string) =>
+    eve.getNodeConfigText(String(labPath ?? ''), Number(nodeId), String(cfsid ?? 'default'))
+  )
+  ipcMain.handle(
+    'startup-configs:put',
+    (
+      _event,
+      labPath: string,
+      configId: string | number,
+      payload: { id: number; data: string; cfsid: string | number }
+    ) => eve.putNodeConfig(String(labPath ?? ''), configId, payload)
+  )
+  ipcMain.handle('startup-configs:apply-all', (_event, labPath: string, key: string) =>
+    eve.applyConfigSetAll(String(labPath ?? ''), String(key ?? '1'))
+  )
   ipcMain.handle('traffic:is-enabled', () => sharedTrafficEnabled)
   ipcMain.handle('traffic:set-enabled', (event, enabled: boolean) => {
     sharedTrafficEnabled = Boolean(enabled)
@@ -700,54 +786,59 @@ function registerIpc(): void {
   ipcMain.on('workspace:share', (event, state: { labPath: string; snapshot: unknown }) => {
     if (mainWindow && event.sender.id !== mainWindow.webContents.id) return
     sharedWorkspace = { labPath: String(state?.labPath ?? ''), snapshot: state?.snapshot ?? null }
-    if (captureWindow && !captureWindow.isDestroyed()) {
-      captureWindow.webContents.send('workspace:sync', sharedWorkspace)
+    for (const entry of captureWindows.values()) {
+      if (!entry.win.isDestroyed()) entry.win.webContents.send('workspace:sync', sharedWorkspace)
     }
   })
   ipcMain.handle('workspace:shared', () => sharedWorkspace)
-  ipcMain.handle('capture-window:open', () => {
-    const win = ensureCaptureWindow()
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-    mainWindow?.webContents.send('capsule:remove', 'capture')
+  ipcMain.handle('capture-window:open', (event, opts?: CaptureWindowOpenOpts) => {
+    const req = opts && typeof opts === 'object' ? opts : {}
+    const entry = ensureCaptureWindow(req)
+    // 从抓包窗口内部再点「新建抓包」时按新 key 打开独立窗口
+    if (captureEntryOf(event.sender) && !req.key && req.nodeId) {
+      const fresh = ensureCaptureWindow({ ...req, key: `node:${req.nodeId}:${Date.now()}` })
+      return { ok: true, data: true }
+    }
     return { ok: true, data: true }
   })
+  ipcMain.handle('capture-window:init-state', (event) => captureEntryOf(event.sender)?.init ?? null)
   ipcMain.handle('capture-window:minimize-capsule', (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender)
-    if (win && captureWindow === win) win.hide()
+    const entry = captureEntryOf(event.sender)
+    if (entry) entry.win.hide()
     mainWindow?.webContents.send('capsule:upsert', {
-      id: 'capture',
-      label: '抓包',
+      id: captureCapsuleId(entry?.key || 'general'),
+      label: entry?.label ? `抓包 · ${entry.label}` : '抓包',
       hint: '抓包窗口已缩小'
     })
     return { ok: true, data: true }
   })
   ipcMain.on('capture-window:update-capsule', (event, hint: string) => {
-    if (captureWindow && event.sender.id !== captureWindow.webContents.id) return
+    const entry = captureEntryOf(event.sender)
+    if (!entry) return
     mainWindow?.webContents.send('capsule:upsert', {
-      id: 'capture',
-      label: '抓包',
+      id: captureCapsuleId(entry.key),
+      label: `抓包 · ${entry.label}`,
       hint: String(hint || '已打开')
     })
   })
-  ipcMain.handle('capture-window:restore', () => {
-    mainWindow?.webContents.send('capsule:remove', 'capture')
-    if (captureWindow && !captureWindow.isDestroyed()) {
-      if (captureWindow.isMinimized()) captureWindow.restore()
-      captureWindow.show()
-      captureWindow.focus()
-    } else {
-      ensureCaptureWindow()
+  ipcMain.handle('capture-window:restore', (_event, capsuleId?: string) => {
+    const key = String(capsuleId || 'capture:general').replace(/^capture:/, '')
+    const entry = captureWindows.get(key)
+    if (!entry || entry.win.isDestroyed()) {
+      return { ok: false, error: { kind: 'fail', message: '抓包窗口已关闭' } }
     }
+    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+    if (entry.win.isMinimized()) entry.win.restore()
+    entry.win.show()
+    entry.win.focus()
     return { ok: true, data: true }
   })
   ipcMain.on('capture-window:close', (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender)
-    if (win && captureWindow === win) win.close()
+    const entry = captureEntryOf(event.sender)
+    if (entry) entry.win.close()
   })
   ipcMain.on('capture:flow', (event, payload: unknown) => {
-    if (captureWindow && event.sender.id !== captureWindow.webContents.id) return
+    if (!captureEntryOf(event.sender)) return
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('capture:flow', payload)
     }
@@ -808,7 +899,7 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     captureStreams.closeAll('窗口已关闭')
     if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
-    if (captureWindow && !captureWindow.isDestroyed()) captureWindow.close()
+    for (const entry of captureWindows.values()) if (!entry.win.isDestroyed()) entry.win.close()
     consoles.disposeAll()
     mainWindow = null
   })

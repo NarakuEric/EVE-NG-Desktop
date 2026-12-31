@@ -125,3 +125,15 @@
 | P-24 | 关于面板与更新中心文案别扭、按钮分散 | `AboutDialog.vue`、`UpdateCenterDialog.vue`、`author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md`、`README.md` | 关于面板全文重写，去掉绕口与重复表述；更新中心四个操作按钮统一置于底部一行 |
 
 验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v7.mjs`（标题栏 drag/按钮 no-drag、开始抓包自动联动流量、双向流光、胶囊与关闭按钮）、`smoke-update.mjs`、`smoke-ui-polish.mjs` 全部通过。
+
+## 十二、v1.4.0 复核与新增管理能力
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| N-04 | 在应用内实现 EVE 流量过滤规则 | `main/eve-client.ts`、`main/index.ts`、`preload/index.ts`、`shared/types.ts`、`TrafficFilterDialog.vue`、`LabWorkspace.vue` | 按 EVE Pro OpenAPI 实现 `/filter` 增删改查与 `/filter/activate`，规则激活后无需抓包窗口即可由 `/traffic-ws` 驱动线缆流光 |
+| N-05 | 在应用内单独制作并应用启动配置 | `main/eve-client.ts`、`stores/workspace.ts`、`StartupConfigDialog.vue`、`LabWorkspace.vue` | 实现 `/configsets` 增改删、`/configs/{id}` 写入节点启动配置、`/configs/apply` 一键应用（串行回退）；移除「混合」显示 |
+| P-25 | 多节点同时抓包；抓包不应只有单窗口 | `main/index.ts`、`CaptureDialog.vue`、`stores/ui.ts`、`stores/capsule.ts`、`DockCapsule.vue` | 抓包窗口改为按节点/会话多个独立 `BrowserWindow`，胶囊按窗口独立收纳与还原 |
+| P-26 | 会话掉线后抓包显示账号掉线 | `main/eve-client.ts` | `agentRequest` 遇到 401/412 复用 EVE 自动重登并重试一次 |
+| P-27 | 「应用内抓包」「混合」等文案 | `CaptureDialog.vue`、`NodeInspector.vue`、`LabWorkspace.vue`、`AboutDialog.vue`、`TopologyCanvas.vue` | 标题改「抓包 · 节点 · 接口」、按钮改「新建抓包」、启动配置不统一时仅显示「启动配置」 |
+
+验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v8-api.mjs`（临时实验验证过滤规则与配置集接口）、`smoke-v8.mjs`（多抓包窗口/胶囊/对话框/顶号后抓包续期）、`smoke-v7.mjs`、`smoke-update.mjs`、`smoke-ui-polish.mjs`、`smoke-graph-consoles.mjs` 全部通过。

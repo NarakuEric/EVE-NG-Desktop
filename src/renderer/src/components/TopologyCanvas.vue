@@ -459,12 +459,12 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量方向：按协议着色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝），由 EVE 流量洞察或应用内抓包驱动"
+        title="线缆流量方向：按协议着色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝），由 EVE 流量洞察或抓包窗口驱动"
         @click="traffic.toggle()"
       >
         流量
       </el-button>
-      <el-button class="tool-btn" :icon="Aim" title="应用内抓包" @click="openCapture">抓包</el-button>
+      <el-button class="tool-btn" :icon="Aim" title="打开抓包窗口" @click="openCapture">抓包</el-button>
     </div>
 
     <div v-if="hasNodes && layout.mode !== 'pictures'" class="canvas-legend">

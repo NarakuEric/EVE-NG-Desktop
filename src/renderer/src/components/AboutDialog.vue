@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.3.1', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.0', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -84,7 +84,7 @@ function goUpdate(): void {
           <span class="ver-chip">v{{ build.version }}</span>
         </div>
         <p>
-          连上 EVE-NG 服务器后，就能在这里浏览实验、查看与调整拓扑、启停节点、打开多标签控制台，并在应用内抓包分析。
+          连上 EVE-NG 服务器后，就能在这里浏览实验、查看与调整拓扑、启停节点、打开多标签控制台，并支持按节点多窗口抓包分析。
         </p>
         <p class="hero-sub">非 EVE-NG 官方产品；新建实验、放置节点与连线仍在 EVE 网页端完成。</p>
       </div>
