@@ -29,14 +29,11 @@ export interface WirelessSignal {
   zone: 'core' | 'mid' | 'outer' | 'out'
 }
 
-export type WirelessScale = 'compact' | 'normal' | 'wide'
-
 const TX_DBM = 20
 const PL0 = 40
 const PATH_N = 3
-/** 桌面画布中 1 单位约 1 米（与实验室拓扑比例相符，覆盖环不会盖住整张画布） */
-const METERS_PER_UNIT = 1.0
-const SCALE_FACTOR: Record<WirelessScale, number> = { compact: 0.7, normal: 1, wide: 1.5 }
+/** 桌面画布中 1 单位约 0.5 米：默认外环约 430px，比常见拓扑节点间距略大且不盖住整张画布 */
+const METERS_PER_UNIT = 0.5
 
 export const RSSI_CORE = -67
 export const RSSI_MID = -80
@@ -54,14 +51,14 @@ export function isWirelessSta(node: WirelessNodeInfo): boolean {
   return /(?:^|[^a-z0-9])(?:station\w*|wireless_client|huaweista\w*)(?:[^a-z0-9]|$)/i.test(text)
 }
 
-export function distanceForRssi(rssi: number, scale: WirelessScale = 'normal'): number {
+export function distanceForRssi(rssi: number): number {
   const loss = Math.max(0, TX_DBM - rssi - PL0)
   const meters = Math.pow(10, loss / (10 * PATH_N))
-  return Math.round((meters / METERS_PER_UNIT) * SCALE_FACTOR[scale])
+  return Math.round(meters / METERS_PER_UNIT)
 }
 
-export function rssiAt(canvasDistance: number, scale: WirelessScale = 'normal'): number {
-  const meters = Math.max(0.01, (canvasDistance * METERS_PER_UNIT) / SCALE_FACTOR[scale])
+export function rssiAt(canvasDistance: number): number {
+  const meters = Math.max(0.01, canvasDistance * METERS_PER_UNIT)
   return TX_DBM - (PL0 + 10 * PATH_N * Math.log10(meters))
 }
 
@@ -72,18 +69,15 @@ export function zoneOf(rssi: number): WirelessSignal['zone'] {
   return 'out'
 }
 
-export function buildWirelessOverlay(
-  nodes: WirelessNodeInfo[],
-  scale: WirelessScale = 'normal'
-): {
+export function buildWirelessOverlay(nodes: WirelessNodeInfo[]): {
   coverages: WirelessCoverage[]
   signals: WirelessSignal[]
 } {
   const aps = nodes.filter((n) => isWirelessAp(n) && n.status === 2)
   const stas = nodes.filter((n) => isWirelessSta(n))
-  const core = distanceForRssi(RSSI_CORE, scale)
-  const mid = distanceForRssi(RSSI_MID, scale)
-  const outer = distanceForRssi(RSSI_OUTER, scale)
+  const core = distanceForRssi(RSSI_CORE)
+  const mid = distanceForRssi(RSSI_MID)
+  const outer = distanceForRssi(RSSI_OUTER)
   const coverages: WirelessCoverage[] = aps.map((ap) => ({
     apId: ap.id,
     name: ap.name,
@@ -98,7 +92,7 @@ export function buildWirelessOverlay(
     let best: WirelessSignal | null = null
     for (const ap of aps) {
       const distance = Math.hypot(sta.left + 32 - (ap.left + 32), sta.top + 32 - (ap.top + 32))
-      const rssi = rssiAt(distance, scale)
+      const rssi = rssiAt(distance)
       const zone = zoneOf(rssi)
       if (zone === 'out') continue
       if (!best || rssi > best.rssi) {

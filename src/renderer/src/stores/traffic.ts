@@ -15,7 +15,9 @@ interface CaptureFlowEntry {
 
 /** 抓包驱动的动态流（key = 链路+方向+协议），4 秒无新包自动淡出 */
 const captureFlows = new Map<string, CaptureFlowEntry>()
-const localMacs = new Map<number, Set<string>>()
+/** 每个抓包链路的本端 MAC（广播/组播帧学习）与首次单帧建立的对端角色 */
+const localMacs = new Map<string, Set<string>>()
+const linkRoles = new Map<string, { local: string; peer: string }>()
 
 const PROTO_COLOR: Record<string, string> = {
   ARP: '#f59e0b',
@@ -125,17 +127,42 @@ export const useTrafficStore = defineStore('traffic', {
       const workspace = useWorkspaceStore()
       const peer = peerOf(nodeId, ifaceId, this.ifaceNames, workspace.snapshot?.topology ?? [])
       if (!peer) return
-      // 通过广播/组播帧学习本节点接口 MAC，用于判断收发方向
-      let learned: Set<string> | undefined = localMacs.get(nodeId)
+      const linkKey = `${nodeId}:${ifaceId}`
+      // 通过广播/组播帧学习本端接口 MAC，用于判断收发方向
+      let learned: Set<string> | undefined = localMacs.get(linkKey)
       if (!learned) {
         learned = new Set()
-        localMacs.set(nodeId, learned)
+        localMacs.set(linkKey, learned)
       }
-      if (parsed.srcMac && isBroadcastMac(parsed.dstMac)) learned.add(parsed.srcMac.toLowerCase())
+      const srcMac = parsed.srcMac?.toLowerCase() || ''
+      const dstMac = parsed.dstMac?.toLowerCase() || ''
+      if (srcMac && isBroadcastMac(dstMac)) learned.add(srcMac)
 
-      const egress =
-        (!!parsed.srcMac && learned.has(parsed.srcMac.toLowerCase())) ||
-        (learned.size === 0 && isBroadcastMac(parsed.dstMac))
+      let egress = false
+      if (srcMac && learned.has(srcMac)) {
+        egress = true
+      } else if (dstMac && learned.has(dstMac)) {
+        egress = false
+      } else if (srcMac && dstMac && !isBroadcastMac(dstMac)) {
+        // 未见过广播帧时，用该链路上首个单播帧建立两端 MAC 角色；
+        // 后续请求/回复的 src/dst 互换即可稳定得到相反的双向流光
+        let role = linkRoles.get(linkKey)
+        if (!role) {
+          role = { local: srcMac, peer: dstMac }
+          linkRoles.set(linkKey, role)
+          egress = true
+        } else if (srcMac === role.local) {
+          egress = true
+        } else if (srcMac === role.peer || dstMac === role.local) {
+          egress = false
+        } else {
+          role = { local: srcMac, peer: dstMac }
+          linkRoles.set(linkKey, role)
+          egress = true
+        }
+      } else {
+        egress = learned.size === 0 && isBroadcastMac(dstMac)
+      }
       const ingressNodeId = egress ? peer.nodeId : nodeId
       const ingressIface = egress ? peer.iface : this.ifaceNames[nodeId]?.[String(ifaceId)] || ''
       const egressNodeId = egress ? nodeId : peer.nodeId
@@ -176,6 +203,7 @@ export const useTrafficStore = defineStore('traffic', {
         this.matches = []
         captureFlows.clear()
         localMacs.clear()
+        linkRoles.clear()
         return
       }
       offMatches = window.eve.traffic.onMatches((matches) => {
@@ -219,6 +247,7 @@ export const useTrafficStore = defineStore('traffic', {
       decayTimer = null
       captureFlows.clear()
       localMacs.clear()
+      linkRoles.clear()
       void window.eve.traffic.stop().catch(() => undefined)
     }
   }

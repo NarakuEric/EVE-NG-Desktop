@@ -11,15 +11,23 @@ HTTP API 实现：浏览实验库、查看拓扑并把拖动后的节点/网络�
 本项目与 EVE-NG 官方（EVE-NG Ltd. / EmulatedLab 等）无隶属关系，未获其
 任何形式的官方认可或背书；"EVE-NG" 等名称与商标归其各自权利人所有。
 
-署名的借鉴与改编来源：
-- EVE-NG Lab Exam（Copyright (c) 2026 Caigou，CC BY-NC-SA 4.0）
-  官方仓库：https://github.com/NarakuEric/EVE-NG-Lab-Exam
-  作者主页：https://www.emulatedlab.com/forum.php
-  本项目借鉴了其主进程 EVE 客户端（Cookie 会话、自签证书处理）、Telnet
-  IAC 剥离思路、EVE-NG Pro 7.4 节点操作接口实测结论，以及关于/更新中心的
-  Ed25519 签名更新清单与 GitHub Releases 升级方案，并在此基础上用
-  Vue 3 + Element Plus 重写了界面、拓扑合成、控制台标签坞与抓包模块。
-  具体改动说明见 THIRD-PARTY-NOTICES.md。
+署名、借鉴与致谢：
+- EVE-NG Lab Exam（Copyright (c) 2026 Caigou / NarakuEric，CC BY-NC-SA 4.0）
+  仓库：https://github.com/NarakuEric/EVE-NG-Lab-Exam
+  由本项目的同一维护者（Caigou / NarakuEric）开发；本项目参考了它的主进程
+  EVE 客户端（Cookie 会话、自签证书处理）、Telnet IAC 剥离与输入净化、
+  会话超时自动续期、RDP/VNC 代理以及更新中心的 Ed25519 签名清单与
+  GitHub Releases 升级方案，并在此基础上用 Vue 3 + Element Plus 重写了界面、
+  拓扑适配层、控制台与抓包模块。具体说明见 THIRD-PARTY-NOTICES.md。
+- EVE-NG Pro助手（开发者 wamoyu，https://git.wamoyu.com/admin/eve-ng-assistant）
+  功能设计与未公开端点调研的重要参考：无线信号仿真、应用内抓包、线缆交互、
+  逻辑拓扑与控制台体验；本项目未复制其扩展代码或资源。
+- eml 论坛（https://www.emulatedlab.com/forum.php）
+  网络实验技术交流与资料来源。
+- hbugs001（EVE-NG Pro 中国区代理）
+  在 EVE-NG Pro 7.4 测试环境与接口实测中给予的支持。
+- UNL-topology 工作台随包内置的内核、图标与 jsPlumb 构建见下方与
+  THIRD-PARTY-NOTICES.md。
 
 官方仓库：https://github.com/NarakuEric/EVE-NG-Desktop
 

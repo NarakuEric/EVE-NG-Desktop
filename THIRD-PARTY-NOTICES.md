@@ -3,9 +3,9 @@
 本文件记录 EVE-NG Desktop 中受第三方许可或借鉴自第三方项目的部分。
 如无特别说明，这些内容不适用本项目的 CC BY-NC-SA 4.0 以外的许可。
 
-## 1. EVE-NG Lab Exam（借鉴与部分改编）
+## 1. EVE-NG Lab Exam（本人开发的姊妹项目，参考与部分改编）
 
-- 权利人 / 作者：Caigou
+- 权利人 / 作者：Caigou / NarakuEric（与 EVE-NG Desktop 同一维护者）
 - 许可：CC BY-NC-SA 4.0
 - 来源：https://github.com/NarakuEric/EVE-NG-Lab-Exam · https://www.emulatedlab.com/forum.php
 - 本项目中的体现与改动说明：
@@ -49,10 +49,19 @@
 
 ## 3. EVE-NG Pro助手（eve-ng-assistant v2.3.62.13-beta，仅作参考）
 
-- 来源：用户提供的 Chrome MV3 扩展压缩包。
+- 开发者：wamoyu
+- 来源：用户提供的 Chrome MV3 扩展压缩包；仓库
+  https://git.wamoyu.com/admin/eve-ng-assistant
 - 使用方式：仅用于功能调研与未公开端点梳理（如 `PUT /labs/<lab>/nodes` 批量
-  位置、`textobjects` / `lineobjects` 等），**未复制其任何代码或资源**。
+  位置、`textobjects` / `lineobjects`、无线信号与抓包交互设计等），
+  **未复制其任何代码或资源**。
 - 该压缩包内未包含 LICENSE 文件；本项目不内置、不分发其内容。
+
+## 3.1 社区与技术支持致谢
+
+- eml 论坛：https://www.emulatedlab.com/forum.php —— EVE-NG 实验技术交流与资料来源。
+- hbugs001（EVE-NG Pro 中国区代理）：EVE-NG Pro 7.4 测试环境与接口实测支持。
+- Caigou / NarakuEric：EVE-NG Lab Exam 作者，与本项目同一维护者；相关实现参考见第 1 节。
 
 ## 4. npm 运行与构建依赖
 

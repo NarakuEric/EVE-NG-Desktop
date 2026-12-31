@@ -43,23 +43,32 @@ export const useUiStore = defineStore('ui', {
       this.capturePresetNodeId = nodeId
       this.captureMinimized = false
       this.captureDialogVisible = true
+      void window.eve.captureWindow.open()
     },
     minimizeCapture(): void {
       this.captureMinimized = true
+      void window.eve.captureWindow.minimizeToCapsule()
     },
     restoreCapture(): void {
       this.captureMinimized = false
       this.captureDialogVisible = true
+      void window.eve.captureWindow.restore()
     },
     closeCapture(): void {
       this.captureDialogVisible = false
       this.captureMinimized = false
+      window.eve.captureWindow.close()
     },
     openNodeCard(x: number, y: number): void {
+      const cardW = 310
+      const cardH = Math.min(window.innerHeight * 0.82, 720)
+      let left = x + 24
+      if (left + cardW + 16 > window.innerWidth) left = x - cardW - 24
+      const top = Math.max(12, Math.min(y - 28, window.innerHeight - cardH - 16))
       this.nodeCard = {
         open: true,
-        x: Math.max(12, Math.min(x + 8, window.innerWidth - 320)),
-        y: Math.max(12, Math.min(y + 8, window.innerHeight - 420))
+        x: Math.max(12, left),
+        y: top
       }
     },
     closeNodeCard(): void {

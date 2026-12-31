@@ -201,16 +201,18 @@ body.layout-locked .topology-node {
   height: 1px;
   overflow: visible;
   pointer-events: none;
-  z-index: 6;
+  /* jsPlumb 线缆自带 z-index 1000，流光必须在线缆之上 */
+  z-index: 1001;
 }
 
 #traffic-overlay .tf-line {
   fill: none;
-  stroke-width: 3;
+  stroke-width: 3.8;
   stroke-linecap: round;
-  stroke-dasharray: 9 13;
-  opacity: 0.8;
-  animation: tf-dash-fwd 0.9s linear infinite;
+  stroke-dasharray: 10 12;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: tf-dash-fwd 0.8s linear infinite;
 }
 
 #traffic-overlay .tf-line.rev {

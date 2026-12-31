@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   ApiResult,
@@ -63,14 +63,18 @@ function preloadPath(): string {
   return join(__dirname, '../preload/index.js')
 }
 
-function detachedRendererLocation(): { url?: string; query?: Record<string, string> } {
-  const query: Record<string, string> = { mode: 'console' }
+function rendererLocation(mode: string): { url?: string; query?: Record<string, string> } {
+  const query: Record<string, string> = { mode }
   if (process.env.ELECTRON_RENDERER_URL) {
     const u = new URL(process.env.ELECTRON_RENDERER_URL)
     for (const [key, value] of Object.entries(query)) u.searchParams.set(key, value)
     return { url: u.toString() }
   }
   return { query }
+}
+
+function detachedRendererLocation(): { url?: string; query?: Record<string, string> } {
+  return rendererLocation('console')
 }
 
 function sendDetachedTabs(focusTabId?: string | null): void {
@@ -132,6 +136,103 @@ function ensureDetachedWindow(): BrowserWindow {
   })
 
   const loc = detachedRendererLocation()
+  if (loc.url) {
+    void win.loadURL(loc.url)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query })
+  }
+  return win
+}
+
+// 抓包独立窗口：可跨双屏自由移动，与控制台窗口互不阻塞、可同时显示与操作
+let captureWindow: BrowserWindow | null = null
+let sharedWorkspace: { labPath: string; snapshot: unknown } = { labPath: '', snapshot: null }
+
+function captureBoundsFile(): string {
+  return join(app.getPath('userData'), 'capture-window-bounds.json')
+}
+
+function readCaptureBounds(): { x?: number; y?: number; width: number; height: number } | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(captureBoundsFile(), 'utf8')) as {
+      x?: number
+      y?: number
+      width?: number
+      height?: number
+    }
+    if (Number(raw.width) > 400 && Number(raw.height) > 300) {
+      return {
+        x: Number.isFinite(Number(raw.x)) ? Number(raw.x) : undefined,
+        y: Number.isFinite(Number(raw.y)) ? Number(raw.y) : undefined,
+        width: Number(raw.width),
+        height: Number(raw.height)
+      }
+    }
+  } catch {
+    /* 首次运行或无记录 */
+  }
+  return undefined
+}
+
+function saveCaptureBounds(win: BrowserWindow): void {
+  try {
+    writeFileSync(captureBoundsFile(), JSON.stringify(win.getBounds()), 'utf8')
+  } catch {
+    /* 忽略写入失败 */
+  }
+}
+
+function ensureCaptureWindow(): BrowserWindow {
+  if (captureWindow && !captureWindow.isDestroyed()) return captureWindow
+  const bounds = readCaptureBounds()
+  const win = new BrowserWindow({
+    ...(bounds ?? { width: 1240, height: 760 }),
+    minWidth: 760,
+    minHeight: 460,
+    frame: false,
+    show: false,
+    icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
+    backgroundColor: '#0e1a2b',
+    title: '应用内抓包 · EVE-NG Desktop',
+    webPreferences: {
+      preload: preloadPath(),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  })
+  captureWindow = win
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show()
+      win.focus()
+    }
+  })
+  win.webContents.on('did-finish-load', () => {
+    if (captureWindow === win) {
+      win.webContents.send('workspace:sync', sharedWorkspace)
+    }
+  })
+  win.on('moved', () => saveCaptureBounds(win))
+  win.on('resized', () => saveCaptureBounds(win))
+  win.on('closed', () => {
+    if (captureWindow === win) {
+      captureWindow = null
+      mainWindow?.webContents.send('capsule:remove', 'capture')
+    }
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, url) => {
+    try {
+      const current = new URL(win.webContents.getURL() || 'file:///')
+      const next = new URL(url)
+      if (next.origin !== current.origin) event.preventDefault()
+    } catch {
+      event.preventDefault()
+    }
+  })
+  const loc = rendererLocation('capture')
   if (loc.url) {
     void win.loadURL(loc.url)
   } else {
@@ -585,6 +686,62 @@ function registerIpc(): void {
     }
   })
 
+  ipcMain.on('workspace:share', (event, state: { labPath: string; snapshot: unknown }) => {
+    if (mainWindow && event.sender.id !== mainWindow.webContents.id) return
+    sharedWorkspace = { labPath: String(state?.labPath ?? ''), snapshot: state?.snapshot ?? null }
+    if (captureWindow && !captureWindow.isDestroyed()) {
+      captureWindow.webContents.send('workspace:sync', sharedWorkspace)
+    }
+  })
+  ipcMain.handle('workspace:shared', () => sharedWorkspace)
+  ipcMain.handle('capture-window:open', () => {
+    const win = ensureCaptureWindow()
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    mainWindow?.webContents.send('capsule:remove', 'capture')
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('capture-window:minimize-capsule', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && captureWindow === win) win.hide()
+    mainWindow?.webContents.send('capsule:upsert', {
+      id: 'capture',
+      label: '抓包',
+      hint: '抓包窗口已缩小'
+    })
+    return { ok: true, data: true }
+  })
+  ipcMain.on('capture-window:update-capsule', (event, hint: string) => {
+    if (captureWindow && event.sender.id !== captureWindow.webContents.id) return
+    mainWindow?.webContents.send('capsule:upsert', {
+      id: 'capture',
+      label: '抓包',
+      hint: String(hint || '已打开')
+    })
+  })
+  ipcMain.handle('capture-window:restore', () => {
+    mainWindow?.webContents.send('capsule:remove', 'capture')
+    if (captureWindow && !captureWindow.isDestroyed()) {
+      if (captureWindow.isMinimized()) captureWindow.restore()
+      captureWindow.show()
+      captureWindow.focus()
+    } else {
+      ensureCaptureWindow()
+    }
+    return { ok: true, data: true }
+  })
+  ipcMain.on('capture-window:close', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && captureWindow === win) win.close()
+  })
+  ipcMain.on('capture:flow', (event, payload: unknown) => {
+    if (captureWindow && event.sender.id !== captureWindow.webContents.id) return
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('capture:flow', payload)
+    }
+  })
+
   ipcMain.on('window:minimize', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.minimize()
   })
@@ -640,6 +797,7 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     captureStreams.closeAll('窗口已关闭')
     if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
+    if (captureWindow && !captureWindow.isDestroyed()) captureWindow.close()
     consoles.disposeAll()
     mainWindow = null
   })

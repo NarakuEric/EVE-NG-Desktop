@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Delete, Download, Minus, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Bottom, Close, Delete, Download, Minus, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useUiStore } from '@/stores/ui'
 import { useCapsuleStore } from '@/stores/capsule'
 import { useTrafficStore } from '@/stores/traffic'
@@ -55,31 +55,53 @@ const PROTO_CHIPS = [
   { value: 'TLS', label: 'TLS' },
   { value: 'IPv6', label: 'IPv6' }
 ]
+const props = defineProps<{ standalone?: boolean }>()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 const capsule = useCapsuleStore()
 const traffic = useTrafficStore()
 
 const visible = computed({
-  get: () => ui.captureDialogVisible && !ui.captureMinimized,
+  get: () => (props.standalone ? true : ui.captureDialogVisible && !ui.captureMinimized),
   set: (value: boolean) => {
+    if (value) return
+    if (props.standalone) {
+      window.eve.captureWindow.close()
+      return
+    }
     // 缩小到胶囊时 Element Plus 会同步一次 update:modelValue(false)，此时不能真正关闭抓包
-    if (!value && !ui.captureMinimized) ui.closeCapture()
+    if (!ui.captureMinimized) ui.closeCapture()
   }
 })
 
+function capsuleHint(): string {
+  return capturing.value ? `${packets.value.length} 包 · 抓包中` : '抓包窗口已缩小'
+}
+
 function syncCapsule(): void {
+  if (props.standalone) {
+    window.eve.captureWindow.updateCapsule(capsuleHint())
+    return
+  }
   if (!ui.captureDialogVisible) return
   capsule.upsert({
     id: 'capture',
     label: '抓包',
-    hint: capturing.value ? `${packets.value.length} 包 · 抓包中` : '已打开'
+    hint: capsuleHint()
   })
 }
 
 function minimizeCapture(): void {
   ui.minimizeCapture()
   syncCapsule()
+}
+
+function minimizeWindow(): void {
+  window.eve.window.minimize()
+}
+
+function closeWindow(): void {
+  window.eve.captureWindow.close()
 }
 
 const runningNodes = computed(() => (workspace.snapshot?.nodes ?? []).filter((node) => node.status === 2))
@@ -188,7 +210,7 @@ const bpfFilter = ref('')
 const packets = shallowRef<CapturedPacket[]>([])
 
 watch([capturing, () => packets.value.length], () => {
-  if (ui.captureMinimized) syncCapsule()
+  if (props.standalone || ui.captureMinimized) syncCapsule()
 })
 const received = ref(0)
 const pausedDisplay = ref(false)
@@ -472,6 +494,14 @@ function handleEvent(event: CaptureStreamEvent): void {
         const parsed = parsePacket(raw, item.len)
         if (selectedNodeId.value !== null && selectedIfaceId.value !== null) {
           traffic.onCapturedPacket(selectedNodeId.value, selectedIfaceId.value, parsed)
+          // 独立抓包窗口的报文同步到主窗口，驱动线缆流量方向动画
+          window.eve.captureWindow.emitFlow({
+            nodeId: selectedNodeId.value,
+            ifaceId: selectedIfaceId.value,
+            protocol: parsed.appProtocol || parsed.protocol || 'TCP',
+            srcMac: parsed.srcMac,
+            dstMac: parsed.dstMac
+          })
         }
         batch.push({
           n: item.n,
@@ -610,8 +640,10 @@ function stopQuietly(): void {
 }
 
 // ---------- 生命周期 / 监听 ----------
+const active = computed(() => props.standalone || ui.captureDialogVisible)
+
 watch(
-  () => ui.captureDialogVisible,
+  active,
   (open) => {
     if (open) {
       resetCaptureState()
@@ -637,25 +669,36 @@ watch(
         rateTimer = null
       }
     }
-  }
+  },
+  { immediate: true }
 )
 
 watch(selectedNodeId, (nodeId, previous) => {
-  if (!ui.captureDialogVisible || nodeId === previous || capturing.value) return
+  if (!active.value || nodeId === previous || capturing.value) return
   void loadInterfaces(nodeId)
 })
 
 watch(
   () => runningNodes.value.map((n) => `${n.id}:${n.status}`).join(','),
   () => {
-    if (ui.captureDialogVisible && !capturing.value) void loadLabIfaces()
-  }
+    if (!active.value || capturing.value) return
+    if (selectedNodeId.value === null && runningNodes.value.length) {
+      const preset = ui.capturePresetNodeId
+      selectedNodeId.value =
+        preset !== null && runningNodes.value.some((n) => n.id === preset)
+          ? preset
+          : runningNodes.value[0].id
+      void loadInterfaces(selectedNodeId.value)
+    }
+    void loadLabIfaces()
+  },
+  { immediate: true }
 )
 
 watch(
   () => workspace.labPath,
   () => {
-    if (ui.captureDialogVisible) ui.closeCapture()
+    if (active.value && !props.standalone) ui.closeCapture()
   }
 )
 
@@ -685,12 +728,16 @@ const previewLabel = computed(() => {
 <template>
   <el-dialog
     v-model="visible"
-    width="min(1240px, 96vw)"
-    top="4vh"
-    draggable
+    :width="standalone ? '100%' : 'min(1240px, 96vw)'"
+    :top="standalone ? '0' : '4vh'"
+    :fullscreen="standalone"
+    :draggable="!standalone"
+    :modal="!standalone"
+    :show-close="false"
     append-to-body
     :close-on-click-modal="false"
     class="capture-dialog capture-agent-dialog"
+    :class="{ 'capture-standalone': standalone }"
   >
     <template #header>
       <div class="capx-head">
@@ -718,9 +765,36 @@ const previewLabel = computed(() => {
             class="capx-min"
             text
             circle
-            :icon="Minus"
+            :icon="standalone ? Bottom : Minus"
             title="缩小到右下角胶囊（抓包继续）"
             @click="minimizeCapture"
+          />
+          <template v-if="standalone">
+            <el-button
+              class="capx-min"
+              text
+              circle
+              :icon="Minus"
+              title="最小化窗口"
+              @click="minimizeWindow"
+            />
+            <el-button
+              class="capx-min"
+              text
+              circle
+              :icon="Close"
+              title="关闭抓包窗口"
+              @click="closeWindow"
+            />
+          </template>
+          <el-button
+            v-else
+            class="capx-min"
+            text
+            circle
+            :icon="Close"
+            title="关闭"
+            @click="visible = false"
           />
         </div>
       </div>
@@ -977,9 +1051,12 @@ const previewLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
 
   b {
+    flex: none;
     font-size: 15px;
     font-weight: 600;
     color: var(--text);
@@ -1455,6 +1532,54 @@ const previewLabel = computed(() => {
 :deep(.el-dialog__footer) {
   padding-top: 9px;
   border-top: 1px solid var(--line-soft);
+}
+
+/* 独立抓包窗口：无边框窗口自身承担移动/最小化/关闭 */
+.capture-standalone {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  height: 100vh !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  :deep(.el-dialog__header) {
+    -webkit-app-region: drag;
+    padding: 12px 16px 10px;
+    flex: none;
+    user-select: none;
+  }
+
+  :deep(.capx-head),
+  :deep(.capx-head-actions) {
+    padding-right: 0;
+  }
+
+  :deep(.el-dialog__body) {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 14px;
+  }
+
+  :deep(.el-dialog__footer) {
+    flex: none;
+    padding: 8px 14px;
+  }
+
+  :deep(.capx-head-actions .el-button),
+  :deep(.capx-head .inline-btn) {
+    -webkit-app-region: no-drag;
+  }
+
+  :deep(.capx-body) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .rpl-body {

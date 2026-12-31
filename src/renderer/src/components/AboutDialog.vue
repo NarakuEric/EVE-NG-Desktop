@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.2.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.3.0', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -36,6 +36,8 @@ const repoUrl = computed(
 )
 const releasesUrl = computed(() => `${repoUrl.value.replace(/\/+$/, '')}/releases`)
 const labExamUrl = 'https://github.com/NarakuEric/EVE-NG-Lab-Exam'
+const assistantUrl = 'https://git.wamoyu.com/admin/eve-ng-assistant'
+const forumUrl = 'https://www.emulatedlab.com/forum.php'
 const licenseUrl = 'https://creativecommons.org/licenses/by-nc-sa/4.0/'
 
 function open(url: string): void {
@@ -133,9 +135,12 @@ function goUpdate(): void {
       <section class="about-card">
         <div class="about-card-title">致谢与借鉴</div>
         <p class="about-note">
-          本项目借鉴了
           <el-button class="inline-btn" text type="primary" @click="open(labExamUrl)">EVE-NG Lab Exam</el-button>
-          （作者 Caigou，CC BY-NC-SA 4.0）的部分实现思路与实测结论，并按其许可保留署名与来源声明；
+          由本人（Caigou / NarakuEric，CC BY-NC-SA 4.0）开发，本项目的认证续期、控制台代理与更新中心参考了它的实现与实测结论；
+          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>
+          （开发者 wamoyu）在无线信号仿真、抓包与线缆交互等功能设计上提供了重要参考；
+          感谢 <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">eml 论坛</el-button>
+          与 EVE-NG Pro 中国区代理 hbugs001 在测试环境与 API 实测中的支持。
           拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb，其他第三方组件许可见安装目录下的
           <span class="mono">THIRD-PARTY-NOTICES.md</span>、<span class="mono">NOTICE</span> 与
           <span class="mono">LICENSE</span>。

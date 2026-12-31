@@ -100,3 +100,16 @@
 | P-16 | 认证超时仍弹回登录页 | `shared/auth-message.ts`、`main/eve-client.ts` | EVE Pro 实测超时/并发登录同为 412/unauthorized/90001，按 Lab Exam 统一自动重登并重试；仅 90014 不重登 |
 
 验证：`npm test` 7 个文件 68 项、双 TypeScript 类型检查、`smoke-v6.mjs`、`smoke-graph-consoles.mjs`（真实 RDP/VNC 桌面与线缆流光）、`smoke-ui-polish.mjs`、`smoke-vnc.mjs`、`smoke-update.mjs` 全部通过；capture-agent 1.4.2 已部署至 10.255.255.5。
+
+## 十、v1.3.0 复核与双屏/线缆流量修复
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-17 | 抓包弹窗无法移动到第二块屏幕，且与独立控制台窗口不能并存 | `main/index.ts`、`CaptureDialog.vue`、`App.vue`、`stores/ui.ts`、`preload/index.ts`、`shared/types.ts` | 新增无边框独立抓包窗口（记住窗口位置、可跨屏移动），与主窗口通过 `workspace:share/sync` 与 `capture:flow` IPC 同步实验状态与实时报文；与主窗口模态/胶囊彻底解耦，可与控制台窗口同时显示操作 |
+| P-18 | 独立抓包窗口标题栏出现两个相同「—」按钮、标题易被挤出 | `CaptureDialog.vue` | 胶囊缩小改用 `Bottom` 图标、窗口最小化用 `Minus`、关闭用 `Close`；标题 `flex:1; min-width:0`，移除多余 `padding-right` |
+| P-19 | 线缆流量方向覆盖层不可见 | `topology-kernel/bridge.js`、`kernel.css`、`stores/traffic.ts` | jsPlumb 连接器自带 `z-index:1000` 且 path `d` 为连接器局部坐标；覆盖层升至 `1001` 并按连接器 `left/top` 平移；抓包判向按链路学习本端/对端 MAC，支持请求/回复相反方向 |
+| P-20 | 无线覆盖三档过小且需选择 | `shared/wireless.ts`、`TopologyCanvas.vue` | 移除 `WirelessScale` 与档位下拉，固定单一半径（外环约 430px） |
+| P-21 | 右键节点卡片遮挡节点、点击空白不消失 | `stores/ui.ts`、`TopologyCanvas.vue`、`App.vue`、`topology-kernel/bridge.js` | 卡片改用主窗口绝对坐标（加上 iframe 偏移）并定位到鼠标偏右；画布 `#stage` 空白点击与主窗口非卡片点击均关闭卡片 |
+| D-01 | 致谢与借鉴补充并修正原作者表述 | `AboutDialog.vue`、`author.json`、`NOTICE`、`THIRD-PARTY-NOTICES.md`、`LICENSE`、`README.md`、`build/installer.nsh` | 注明 EVE-NG Lab Exam 由本人（Caigou / NarakuEric）开发；补充 wamoyu 助手、eml 论坛、hbugs001 致谢 |
+
+验证：`npm test` 7 文件 68 项、双类型检查、`smoke-v7.mjs`（AR1/AR2 双向 ICMP 流光、抓包独立窗口与控制台共存、胶囊、无线固定半径、节点卡片定位与空白关闭、致谢）、`smoke-graph-consoles.mjs`、`smoke-ui-polish.mjs`、`smoke-vnc.mjs`、`smoke-update.mjs` 全部通过。

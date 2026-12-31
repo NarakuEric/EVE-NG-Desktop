@@ -483,6 +483,19 @@ export interface TrafficFilterInfo {
   title: string
 }
 
+export interface CaptureFlowHint {
+  nodeId: number
+  ifaceId: number
+  protocol: string
+  srcMac?: string
+  dstMac?: string
+}
+
+export interface SharedWorkspaceState {
+  labPath: string
+  snapshot: unknown
+}
+
 export interface EveBridge {
   app: {
     info: () => Promise<AppInfo>
@@ -538,6 +551,18 @@ export interface EveBridge {
     restore: () => Promise<ApiResult<boolean>>
     onTabs: (cb: (state: DetachedTabsState) => void) => () => void
   }
+  captureWindow: {
+    open: () => Promise<ApiResult<boolean>>
+    minimizeToCapsule: () => Promise<ApiResult<boolean>>
+    restore: () => Promise<ApiResult<boolean>>
+    close: () => void
+    updateCapsule: (hint: string) => void
+    emitFlow: (payload: CaptureFlowHint) => void
+    onFlow: (cb: (payload: CaptureFlowHint) => void) => () => void
+  }
+  workspaceShare: (state: SharedWorkspaceState) => void
+  workspaceShared: () => Promise<SharedWorkspaceState>
+  onWorkspaceSync: (cb: (state: SharedWorkspaceState) => void) => () => void
   capsule: {
     onUpsert: (cb: (item: { id: string; label: string; hint: string }) => void) => () => void
     onRemove: (cb: (id: string) => void) => () => void

@@ -421,11 +421,20 @@
       var d = srcPath.getAttribute('d')
       if (!d) continue
 
+      // jsPlumb 连接器 path 的 d 坐标相对于连接器的 SVG 原点，必须平移到世界坐标
+      var conn = connectors[edgeIndex]
+      var g = document.createElementNS(SVG_NS, 'g')
+      var offX = parseFloat(conn.style.left) || 0
+      var offY = parseFloat(conn.style.top) || 0
+      g.setAttribute('transform', 'translate(' + offX + ',' + offY + ')')
+      svg.appendChild(g)
+
       var line = document.createElementNS(SVG_NS, 'path')
       line.setAttribute('d', d)
       line.setAttribute('class', 'tf-line' + (egressId > 0 ? (reverse ? ' rev' : '') : ' undir'))
       line.setAttribute('stroke', color)
-      svg.appendChild(line)
+      line.setAttribute('style', 'color:' + color)
+      g.appendChild(line)
 
       if (egressId > 0) {
         var pid = 'tf-path-' + fi
@@ -450,7 +459,7 @@
           mpath.setAttribute('href', '#' + pid)
           motion.appendChild(mpath)
           dot.appendChild(motion)
-          svg.appendChild(dot)
+          g.appendChild(dot)
         }
       }
       drawn++
@@ -555,6 +564,15 @@
   document.addEventListener('DOMContentLoaded', function () {
     var world = document.getElementById('world')
     if (!world) return
+    var stage = document.getElementById('stage')
+    if (stage) {
+      stage.addEventListener('click', function (event) {
+        if (Date.now() - lastDragEnd < 300) return
+        var target = event.target
+        if (target && target.closest && target.closest('.topology-node')) return
+        send({ type: 'canvas-blank' })
+      })
+    }
     world.addEventListener('click', function (event) {
       if (Date.now() - lastDragEnd < 300) return
       var target = event.target

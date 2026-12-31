@@ -10,7 +10,6 @@ import { configKeyOf } from '@shared/normalize'
 import type { NodeAction } from '@shared/types'
 import TopologyCanvas from './TopologyCanvas.vue'
 import NodeInspector from './NodeInspector.vue'
-import CaptureDialog from './CaptureDialog.vue'
 
 const workspace = useWorkspaceStore()
 const session = useSessionStore()
@@ -275,7 +274,6 @@ function onMore(command: string | number | object): void {
       </div>
     </div>
 
-    <CaptureDialog />
   </div>
 </template>
 

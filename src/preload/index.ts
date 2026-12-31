@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import type {
+  CaptureFlowHint,
   CaptureReplayPayload,
   CaptureStreamEvent,
   ConsoleDataEvent,
@@ -8,6 +9,7 @@ import type {
   DetachedTabsState,
   EveBridge,
   LocalInstallPickResult,
+  SharedWorkspaceState,
   TrafficMatchInfo,
   UpdateCheckResult,
   UpdateInstallResult,
@@ -80,6 +82,26 @@ const api: EveBridge = {
       ipcRenderer.on('window-console:tabs', listener)
       return () => ipcRenderer.removeListener('window-console:tabs', listener)
     }
+  },
+  captureWindow: {
+    open: () => ipcRenderer.invoke('capture-window:open'),
+    minimizeToCapsule: () => ipcRenderer.invoke('capture-window:minimize-capsule'),
+    restore: () => ipcRenderer.invoke('capture-window:restore'),
+    close: () => ipcRenderer.send('capture-window:close'),
+    updateCapsule: (hint) => ipcRenderer.send('capture-window:update-capsule', hint),
+    emitFlow: (payload) => ipcRenderer.send('capture:flow', payload),
+    onFlow: (cb) => {
+      const listener = (_event: IpcRendererEvent, payload: CaptureFlowHint): void => cb(payload)
+      ipcRenderer.on('capture:flow', listener)
+      return () => ipcRenderer.removeListener('capture:flow', listener)
+    }
+  },
+  workspaceShare: (state) => ipcRenderer.send('workspace:share', state),
+  workspaceShared: () => ipcRenderer.invoke('workspace:shared') as Promise<SharedWorkspaceState>,
+  onWorkspaceSync: (cb) => {
+    const listener = (_event: IpcRendererEvent, state: SharedWorkspaceState): void => cb(state)
+    ipcRenderer.on('workspace:sync', listener)
+    return () => ipcRenderer.removeListener('workspace:sync', listener)
   },
   capsule: {
     onUpsert: (cb) => {

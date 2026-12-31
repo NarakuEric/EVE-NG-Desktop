@@ -4,8 +4,10 @@ Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 Copyright (c) 2026 NarakuEric
 
 Portions of this project are adapted from EVE-NG Lab Exam
-(Copyright (c) 2026 Caigou, https://www.emulatedlab.com/forum.php,
-https://github.com/NarakuEric/EVE-NG-Lab-Exam), licensed under CC BY-NC-SA 4.0.
+(Copyright (c) 2026 Caigou / NarakuEric, https://www.emulatedlab.com/forum.php,
+https://github.com/NarakuEric/EVE-NG-Lab-Exam), developed by the same maintainer,
+licensed under CC BY-NC-SA 4.0. With reference to EVE-NG Pro Assistant by wamoyu,
+the eml forum, and hbugs001 (EVE-NG Pro China distributor).
 See NOTICE and THIRD-PARTY-NOTICES.md for the individual attributions and the
 list of changes.
 
@@ -21,7 +23,7 @@ npm 依赖等）仍受其各自许可与权利人约束，详见 THIRD-PARTY-NOT
 
 你可以在下列条件下共享（复制、分发）与演绎（修改、二次创作）本软件：
 
-1. 署名（BY）：必须保留原作者（包括 EVE-NG Lab Exam 原作者 Caigou）的
+1. 署名（BY）：必须保留原作者（包括 EVE-NG Lab Exam 作者 Caigou / NarakuEric）的
    署名、版权声明、NOTICE 与许可标识，注明是否对原作做过修改，并提供
    许可文本链接；不得暗示原作者或 EVE-NG 官方为你或你的使用方式背书。
 2. 非商业性使用（NC）：不得以商业目的、或主要以获取商业利益 / 金钱报酬

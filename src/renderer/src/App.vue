@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useSessionStore } from '@/stores/session'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useUiStore } from '@/stores/ui'
+import { useTrafficStore } from '@/stores/traffic'
+import type { ParsedPacket } from '@shared/packet-core'
 import { useUpdateStore } from '@/stores/update'
 import LoginView from '@/components/LoginView.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -9,37 +12,88 @@ import AppTopbar from '@/components/AppTopbar.vue'
 import DashboardHome from '@/components/DashboardHome.vue'
 import LabWorkspace from '@/components/LabWorkspace.vue'
 import ConsoleWindow from '@/components/ConsoleWindow.vue'
+import CaptureDialog from '@/components/CaptureDialog.vue'
 import AboutDialog from '@/components/AboutDialog.vue'
 import UpdateCenterDialog from '@/components/UpdateCenterDialog.vue'
 import DockCapsule from '@/components/DockCapsule.vue'
 import { useCapsuleStore, type CapsuleItem } from '@/stores/capsule'
+import type { SharedWorkspaceState } from '@shared/types'
 
-const isConsoleWindow = new URLSearchParams(window.location.search).get('mode') === 'console'
+const mode = new URLSearchParams(window.location.search).get('mode')
+const isConsoleWindow = mode === 'console'
+const isCaptureWindow = mode === 'capture'
 
 const session = useSessionStore()
 const workspace = useWorkspaceStore()
+const ui = useUiStore()
 const update = useUpdateStore()
 const capsule = useCapsuleStore()
 let offUpsert: (() => void) | null = null
 let offRemove: (() => void) | null = null
+let offWorkspaceSync: (() => void) | null = null
+let offCaptureFlow: (() => void) | null = null
+
+function applySharedWorkspace(state: SharedWorkspaceState): void {
+  workspace.labPath = String(state?.labPath ?? '')
+  workspace.snapshot = (state?.snapshot as typeof workspace.snapshot) ?? null
+}
+
+function onMainDocPointerDown(event: MouseEvent): void {
+  if (!ui.nodeCard.open) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest?.('.inspector-floating')) return
+  ui.closeNodeCard()
+}
 
 onMounted(() => {
-  void session.bootstrap()
-  if (!isConsoleWindow) {
-    update.init()
-    offUpsert = window.eve.capsule.onUpsert((item) => capsule.upsert(item as CapsuleItem))
-    offRemove = window.eve.capsule.onRemove((id) => capsule.remove(id as CapsuleItem['id']))
+  if (isConsoleWindow || isCaptureWindow) {
+    if (isCaptureWindow) {
+      offWorkspaceSync = window.eve.onWorkspaceSync(applySharedWorkspace)
+      void window.eve.workspaceShared().then(applySharedWorkspace)
+    }
+    return
   }
+  void session.bootstrap()
+  update.init()
+  offUpsert = window.eve.capsule.onUpsert((item) => capsule.upsert(item as CapsuleItem))
+  offRemove = window.eve.capsule.onRemove((id) => capsule.remove(id as CapsuleItem['id']))
+  offCaptureFlow = window.eve.captureWindow.onFlow((payload) => {
+    useTrafficStore().onCapturedPacket(payload.nodeId, payload.ifaceId, {
+      protocol: payload.protocol,
+      appProtocol: payload.protocol,
+      srcMac: payload.srcMac,
+      dstMac: payload.dstMac
+    } as ParsedPacket)
+  })
+  document.addEventListener('mousedown', onMainDocPointerDown)
 })
 
 onBeforeUnmount(() => {
   offUpsert?.()
   offRemove?.()
+  offWorkspaceSync?.()
+  offCaptureFlow?.()
+  document.removeEventListener('mousedown', onMainDocPointerDown)
 })
+
+watch(
+  () => [workspace.labPath, workspace.snapshot] as const,
+  ([labPath, snapshot]) => {
+    if (!isConsoleWindow && !isCaptureWindow) {
+      // Pinia 状态是 Proxy，跨 IPC 必须转成可结构化克隆的纯对象
+      window.eve.workspaceShare({
+        labPath,
+        snapshot: snapshot ? JSON.parse(JSON.stringify(snapshot)) : null
+      })
+    }
+  },
+  { immediate: true }
+)
 
 watch(
   () => session.loggedIn,
   (loggedIn) => {
+    if (isConsoleWindow || isCaptureWindow) return
     if (loggedIn) {
       void workspace.initWorkspace()
     } else {
@@ -54,6 +108,7 @@ watch(
 
 <template>
   <ConsoleWindow v-if="isConsoleWindow" />
+  <CaptureDialog v-else-if="isCaptureWindow" standalone />
   <div v-else-if="session.ready" class="app-root">
     <Transition name="fade" mode="out-in">
       <LoginView v-if="!session.loggedIn" key="login" />
@@ -69,8 +124,8 @@ watch(
       </div>
     </Transition>
     <DockCapsule />
-    <AboutDialog v-if="!isConsoleWindow" />
-    <UpdateCenterDialog v-if="!isConsoleWindow" />
+    <AboutDialog />
+    <UpdateCenterDialog />
   </div>
   <div v-else class="boot-splash">
     <div class="boot-mark" aria-label="正在启动"></div>

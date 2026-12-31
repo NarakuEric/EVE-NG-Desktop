@@ -13,7 +13,7 @@ import { detectVendorFromImage } from '@shared/term-highlight'
 import { consoleConnectKindOf } from '@shared/console'
 import { useSessionStore } from '@/stores/session'
 import { useTrafficStore } from '@/stores/traffic'
-import { buildWirelessOverlay, type WirelessScale } from '@shared/wireless'
+import { buildWirelessOverlay } from '@shared/wireless'
 import LogicalTopologyView from './LogicalTopologyView.vue'
 
 const workspace = useWorkspaceStore()
@@ -33,26 +33,11 @@ const showLabels = ref(true)
 const LOCK_KEY = 'eve-desktop.topologyLocks.v1'
 const locked = ref(false)
 const WIRELESS_KEY = 'eve-desktop.wirelessCoverage.v1'
-const WIRELESS_SCALE_KEY = 'eve-desktop.wirelessScale.v1'
 const wirelessEnabled = ref(false)
-const wirelessScale = ref<WirelessScale>('normal')
 try {
   wirelessEnabled.value = localStorage.getItem(WIRELESS_KEY) === '1'
-  const savedScale = localStorage.getItem(WIRELESS_SCALE_KEY)
-  if (savedScale === 'compact' || savedScale === 'normal' || savedScale === 'wide') {
-    wirelessScale.value = savedScale
-  }
 } catch {
   /* 忽略 */
-}
-function setWirelessScale(scale: WirelessScale): void {
-  wirelessScale.value = scale
-  try {
-    localStorage.setItem(WIRELESS_SCALE_KEY, scale)
-  } catch {
-    /* 忽略 */
-  }
-  postWireless()
 }
 function toggleWireless(): void {
   wirelessEnabled.value = !wirelessEnabled.value
@@ -152,8 +137,7 @@ function postWireless(): void {
           template: n.template,
           icon: n.icon,
           image: n.image
-        })),
-        wirelessScale.value
+        }))
       )
     : { coverages: [], signals: [] }
   post({ type: 'wireless', enabled: wirelessEnabled.value, ...overlay })
@@ -219,8 +203,15 @@ function onMessage(event: MessageEvent): void {
     case 'node-contextmenu':
       if (typeof data.id === 'number') {
         workspace.selectNode(data.id)
-        ui.openNodeCard(Number(data.x) || 0, Number(data.y) || 0)
+        const rect = iframe.value?.getBoundingClientRect()
+        ui.openNodeCard(
+          (rect?.left ?? 0) + (Number(data.x) || 0),
+          (rect?.top ?? 0) + (Number(data.y) || 0)
+        )
       }
+      break
+    case 'canvas-blank':
+      ui.closeNodeCard()
       break
     case 'node-moved':
       if (
@@ -464,17 +455,6 @@ defineExpose({ fit })
       >
         无线
       </el-button>
-      <el-select
-        v-if="wirelessEnabled"
-        class="wireless-scale"
-        :model-value="wirelessScale"
-        size="small"
-        @update:model-value="setWirelessScale($event as WirelessScale)"
-      >
-        <el-option label="紧凑" value="compact" />
-        <el-option label="标准" value="normal" />
-        <el-option label="开阔" value="wide" />
-      </el-select>
       <el-button
         class="tool-btn"
         :class="{ active: traffic.enabled }"
@@ -631,16 +611,6 @@ defineExpose({ fit })
     background: var(--primary) !important;
     color: #ffffff !important;
     box-shadow: 0 4px 10px rgba(59, 108, 246, 0.26);
-  }
-}
-
-.wireless-scale {
-  width: 74px;
-
-  :deep(.el-select__wrapper) {
-    min-height: 26px;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px var(--line) inset;
   }
 }
 
