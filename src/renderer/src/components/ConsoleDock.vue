@@ -9,6 +9,8 @@ import { useConsoleStore, type ConsoleSessionMeta } from '@/stores/consoles'
 import { errorMessage } from '@/api'
 import { useAppearanceStore } from '@/stores/appearance'
 import { ConsoleWriter } from '@/utils/console-writer'
+import VncView from './VncView.vue'
+import GuacView from './GuacView.vue'
 
 const store = useConsoleStore()
 const appearance = useAppearanceStore()
@@ -21,11 +23,15 @@ let offExit: (() => void) | null = null
 
 const dragging = ref(false)
 const reconnecting = ref(false)
+const received = ref<Record<string, boolean>>({})
 let startY = 0
 let startHeight = 0
 
 const activeSession = computed(() => store.activeSession)
 const activeClosed = computed(() => activeSession.value?.status === 'closed')
+const activeWaiting = computed(
+  () => !!activeSession.value && !activeClosed.value && !received.value[activeSession.value.id]
+)
 
 
 function bindPane(id: string, el: Element | ComponentPublicInstance | null): void {
@@ -33,8 +39,12 @@ function bindPane(id: string, el: Element | ComponentPublicInstance | null): voi
   else panes.delete(id)
 }
 
+function isTerminal(session: ConsoleSessionMeta): boolean {
+  return session.transport !== 'vnc' && session.transport !== 'rdp'
+}
+
 function ensureTerminal(session: ConsoleSessionMeta): void {
-  if (terms.has(session.id)) return
+  if (!isTerminal(session) || terms.has(session.id)) return
   const host = panes.get(session.id)
   if (!host) return
   const term = new Terminal({
@@ -87,7 +97,7 @@ function syncTerminals(ids: string[]): void {
 function fitActive(): void {
   if (!store.visible || !store.activeId) return
   const entry = terms.get(store.activeId)
-  if (!entry) return
+  if (!entry || !activeSession.value || !isTerminal(activeSession.value)) return
   try {
     entry.fit.fit()
   } catch {
@@ -119,6 +129,13 @@ watch(
   async (ids) => {
     await nextTick()
     syncTerminals(ids)
+    const alive = new Set(ids)
+    const stale = Object.keys(received.value).filter((id) => !alive.has(id))
+    if (stale.length) {
+      const next = { ...received.value }
+      for (const id of stale) delete next[id]
+      received.value = next
+    }
     fitActive()
   },
   { immediate: true, flush: 'post' }
@@ -163,7 +180,10 @@ async function detachActive(): Promise<void> {
     nodeName: session.nodeName,
     url: session.url,
     path: session.path,
-    vendorHint: session.vendorHint
+    vendorHint: session.vendorHint,
+    kind: session.kind,
+    consoleType: session.consoleType,
+    eveHost: session.eveHost
   })
   if (!res.ok) {
     ElMessage.error(res.error.message)
@@ -188,6 +208,11 @@ async function reconnect(): Promise<void> {
 onMounted(() => {
   offData = window.eve.console.onData(({ sessionId, data }) => {
     terms.get(sessionId)?.writer.write(data)
+    // 只有真正输出可见字符才隐藏「正在连接」提示，避免纯控制序列让空终端只剩一个光标
+    const visible = String(data || '').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+    if (/[\x21-\x7e]/.test(visible) && !received.value[sessionId]) {
+      received.value = { ...received.value, [sessionId]: true }
+    }
   })
   offExit = window.eve.console.onExit(({ sessionId, reason }) => {
     store.markClosed(sessionId, reason)
@@ -268,13 +293,29 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="dock-body">
-      <div
-        v-for="session in store.sessions"
-        v-show="session.id === store.activeId"
-        :key="session.id"
-        class="terminal-pane"
-        :ref="(el) => bindPane(session.id, el)"
-      ></div>
+      <template v-for="session in store.sessions" :key="session.id">
+        <VncView
+          v-if="session.transport === 'vnc' && session.id === store.activeId && session.connectUrl"
+          :url="session.connectUrl"
+          :node-name="session.nodeName"
+        />
+        <GuacView
+          v-else-if="session.transport === 'rdp' && session.id === store.activeId && session.connectUrl"
+          :url="session.connectUrl"
+          :node-name="session.nodeName"
+        />
+        <div
+          v-else-if="isTerminal(session)"
+          v-show="session.id === store.activeId"
+          class="terminal-pane"
+          :ref="(el) => bindPane(session.id, el)"
+        ></div>
+      </template>
+
+      <div v-if="activeWaiting && activeSession" class="waiting-hint">
+        <span class="wait-dot" aria-hidden="true"></span>
+        正在连接 {{ activeSession.nodeName }}…
+      </div>
 
       <div v-if="activeClosed && activeSession" class="closed-overlay">
         <span class="ellipsis">连接已断开{{ activeSession.reason ? `：${activeSession.reason}` : '' }}</span>
@@ -298,17 +339,17 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .console-dock {
-  /* 浮层覆盖在 .shell-main 底部：不改变拓扑画布的尺寸与视角 */
+  /* 悬浮卡片覆盖在 .shell-main 底部：不改变拓扑画布的尺寸与视角，四边留白更轻盈 */
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
   display: flex;
   flex-direction: column;
   background: var(--console-bg);
-  border-top: 1px solid var(--console-line);
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 -14px 34px rgba(8, 18, 34, 0.28);
+  border: 1px solid var(--console-line);
+  border-radius: 12px;
+  box-shadow: 0 16px 42px rgba(6, 14, 28, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
   z-index: 20;
   overflow: hidden;
 }
@@ -317,8 +358,8 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   right: 0;
-  top: -4px;
-  height: 8px;
+  top: 0;
+  height: 7px;
   cursor: ns-resize;
   z-index: 3;
 
@@ -326,29 +367,30 @@ onBeforeUnmount(() => {
     content: '';
     position: absolute;
     left: 50%;
-    top: 3px;
-    width: 44px;
+    top: 2px;
+    width: 40px;
     height: 3px;
-    margin-left: -22px;
+    margin-left: -20px;
     border-radius: 999px;
     background: rgba(148, 178, 214, 0.32);
-    opacity: 0;
-    transition: opacity 0.15s ease;
+    opacity: 0.45;
+    transition: opacity 0.15s ease, background 0.15s ease;
   }
 
   &:hover::after,
   &.active::after {
     opacity: 1;
+    background: var(--console-accent);
   }
 }
 
 .dock-head {
-  height: 40px;
+  height: 42px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 10px 0 14px;
+  gap: 10px;
+  padding: 2px 10px 0 14px;
   background: var(--console-head);
   border-bottom: 1px solid var(--console-line);
 }
@@ -476,9 +518,12 @@ onBeforeUnmount(() => {
   &.active,
   &.active:hover {
     color: #ffffff !important;
-    background: rgba(255, 255, 255, 0.045) !important;
+    background: rgba(255, 255, 255, 0.07) !important;
+    border-radius: 7px 7px 0 0 !important;
 
     &::after {
+      left: 6px;
+      right: 6px;
       background: var(--console-accent);
     }
   }
@@ -523,7 +568,34 @@ onBeforeUnmount(() => {
   min-height: 0;
   position: relative;
   background: var(--console-bg);
-  padding: 6px 12px 8px;
+  padding: 8px 14px 10px;
+}
+
+.waiting-hint {
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--console-dim);
+  pointer-events: none;
+
+  .wait-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--console-accent);
+    animation: dot-pulse 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes dot-pulse {
+  50% {
+    opacity: 0.28;
+  }
 }
 
 .terminal-pane {

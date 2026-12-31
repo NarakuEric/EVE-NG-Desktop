@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
         </el-button>
         <el-button
           class="lt-tool wide"
-          title="从 EVE 一次性导入该实验的逻辑拓扑图并缓存到本机（首次较慢，之后秒开）"
+          title="从 EVE 导入并缓存到本机"
           :disabled="busyImport"
           @click="importFromEve"
         >

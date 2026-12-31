@@ -8,6 +8,8 @@ import type { DetachedConsoleTab } from '@shared/types'
 import { useAppearanceStore } from '@/stores/appearance'
 import { ConsoleWriter } from '@/utils/console-writer'
 import type { TermVendor } from '@shared/term-highlight'
+import VncView from './VncView.vue'
+import GuacView from './GuacView.vue'
 
 interface TabState {
   tabId: string
@@ -19,6 +21,11 @@ interface TabState {
   status: 'connecting' | 'connected' | 'closed'
   errorText: string
   sessionId: string
+  kind?: 'telnet' | 'vnc' | 'rdp'
+  consoleType?: string
+  eveHost?: string
+  transport?: 'telnet' | 'h5-telnet' | 'vnc' | 'rdp'
+  connectUrl?: string
 }
 
 const appearance = useAppearanceStore()
@@ -40,8 +47,12 @@ function bindPane(tabId: string, el: Element | ComponentPublicInstance | null): 
   else panes.delete(tabId)
 }
 
+function isTerminal(tab: TabState): boolean {
+  return tab.transport !== 'vnc' && tab.transport !== 'rdp'
+}
+
 function ensureTerminal(tab: TabState): void {
-  if (terms.has(tab.tabId)) return
+  if (!isTerminal(tab) || terms.has(tab.tabId)) return
   const host = panes.get(tab.tabId)
   if (!host) return
   const term = new Terminal({
@@ -119,7 +130,15 @@ async function connectTab(tab: TabState): Promise<void> {
   tab.status = 'connecting'
   tab.errorText = ''
   const res = await window.eve.console.open(
-    { nodeId: tab.nodeId, nodeName: tab.nodeName, url: tab.url, path: tab.path },
+    {
+      nodeId: tab.nodeId,
+      nodeName: tab.nodeName,
+      url: tab.url,
+      path: tab.path,
+      kind: tab.kind,
+      consoleType: tab.consoleType,
+      eveHost: tab.eveHost
+    },
     120,
     32
   )
@@ -139,6 +158,8 @@ async function connectTab(tab: TabState): Promise<void> {
     return
   }
   tab.sessionId = res.data.sessionId
+  tab.transport = res.data.transport || 'telnet'
+  tab.connectUrl = res.data.connectUrl
   tab.status = 'connected'
   if (tab.tabId === activeTabId.value) {
     await nextTick()
@@ -175,6 +196,9 @@ async function applyTabs(list: DetachedConsoleTab[], focusTabId?: string | null)
       existing.url = item.url
       existing.path = item.path
       existing.vendorHint = item.vendorHint
+      existing.kind = item.kind
+      existing.consoleType = item.consoleType
+      existing.eveHost = item.eveHost
       next.push(existing)
     } else {
       const created: TabState = {
@@ -186,7 +210,10 @@ async function applyTabs(list: DetachedConsoleTab[], focusTabId?: string | null)
         vendorHint: item.vendorHint,
         status: 'connecting',
         errorText: '',
-        sessionId: ''
+        sessionId: '',
+        kind: item.kind,
+        consoleType: item.consoleType,
+        eveHost: item.eveHost
       }
       next.push(created)
       added.push(created)
@@ -393,8 +420,18 @@ onBeforeUnmount(() => {
         :key="tab.tabId"
         class="cw-pane"
       >
-        <div :ref="(el) => bindPane(tab.tabId, el)" class="cw-term"></div>
-        <div v-if="tab.status !== 'connected'" class="cw-overlay">
+        <VncView
+          v-if="tab.transport === 'vnc' && tab.tabId === activeTabId && tab.connectUrl"
+          :url="tab.connectUrl"
+          :node-name="tab.nodeName"
+        />
+        <GuacView
+          v-else-if="tab.transport === 'rdp' && tab.tabId === activeTabId && tab.connectUrl"
+          :url="tab.connectUrl"
+          :node-name="tab.nodeName"
+        />
+        <div v-else-if="isTerminal(tab)" :ref="(el) => bindPane(tab.tabId, el)" class="cw-term"></div>
+        <div v-if="tab.status !== 'connected' && isTerminal(tab)" class="cw-overlay">
           <span v-if="tab.status === 'connecting'" class="cw-spinner" aria-hidden="true"></span>
           <p class="ellipsis">
             {{ tab.status === 'connecting' ? '正在连接节点控制台…' : (tab.errorText || '连接已断开') }}

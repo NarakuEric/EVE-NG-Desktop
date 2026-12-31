@@ -130,7 +130,7 @@ async function logout(): Promise<void> {
           :class="{ 'has-update': update.available }"
           text
           circle
-          :title="update.available ? `更新中心：发现新版本 v${update.availableVersion}` : '更新中心（检查 GitHub Releases）'"
+          :title="update.available ? `发现新版本 v${update.availableVersion}` : '更新中心'"
           @click="update.openCenter()"
         >
           <el-icon><Download /></el-icon>

@@ -123,7 +123,7 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
     <div class="start-card">
       <div class="card-title">
         <span>使用流程</span>
-        <small>拖动节点/网络会写回 EVE 位置，结构编辑请在网页端</small>
+        <small>结构编辑请在 EVE 网页端完成</small>
       </div>
       <div class="steps">
         <div class="step">
@@ -137,19 +137,19 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
           <span class="step-no">02</span>
           <el-icon class="step-icon"><Pointer /></el-icon>
           <b>查看拓扑</b>
-          <p>画布使用 UNL 渲染内核绘制，滚轮缩放、拖动画布平移；拖动节点或网络会实时写回 EVE 位置，点击节点查看详情。</p>
+          <p>滚轮缩放、拖动平移；拖动节点即写回 EVE。</p>
         </div>
         <div class="step-arrow" aria-hidden="true"></div>
         <div class="step">
           <span class="step-no">03</span>
           <el-icon class="step-icon"><VideoPlay /></el-icon>
           <b>启停与控制台</b>
-          <p>在右侧检查器启动或停止节点，双击画布节点直接打开内嵌终端。</p>
+          <p>启停节点，双击节点打开控制台。</p>
         </div>
       </div>
       <div class="start-note">
         <el-icon><Connection /></el-icon>
-        <span>新建实验、放置节点与连线请继续在 EVE-NG 网页端完成；回到这里点击刷新即可看到最新拓扑。</span>
+        <span>新建实验、放置节点与连线请在 EVE 网页端完成。</span>
       </div>
     </div>
   </div>

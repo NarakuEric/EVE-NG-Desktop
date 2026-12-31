@@ -89,7 +89,7 @@ async function onPresetCommand(command: string | number | object): Promise<void>
   const label = presetLabel(key)
   try {
     await ElMessageBox.confirm(
-      '将把「' + (meta.value?.name || '当前实验') + '」全部 ' + workspace.totalNodes + ' 个节点的启动预配切换为「' + label + '」。\n\n只修改节点下次启动时加载的预配，不会删除节点当前已保存的配置；已运行节点需停止、擦除配置后再启动才会加载新预配。',
+      `将全部 ${workspace.totalNodes} 个节点的启动预配切换为「${label}」。仅影响下次启动加载的配置。`,
       '切换启动预配',
       { confirmButtonText: '切换预配', cancelButtonText: '取消', type: 'warning' }
     )
@@ -128,7 +128,7 @@ async function runAll(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        '将停止并擦除（wipe）实验内所有节点已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），不可撤销。\n\n实验的预配（配置集）本身不会被修改；下次启动时，节点会按各自当前的「启动预配」重新加载（设置为「未配置」的节点则从镜像初始状态启动）。',
+        '将停止并擦除所有节点的运行配置与数据，不可撤销；实验预配不受影响。',
         '擦除全部节点配置（Wipe）',
         { confirmButtonText: '擦除全部', cancelButtonText: '取消', type: 'warning' }
       )

@@ -9,10 +9,13 @@ import { errorMessage } from '@/api'
 import { configKeyOf } from '@shared/normalize'
 import type { NodeAction } from '@shared/types'
 import { detectVendorFromImage } from '@shared/term-highlight'
+import { consoleConnectKindOf } from '@shared/console'
+import { useSessionStore } from '@/stores/session'
 
 const workspace = useWorkspaceStore()
 const consoles = useConsoleStore()
 const ui = useUiStore()
+const session = useSessionStore()
 
 const node = computed(() => workspace.selectedNode)
 const iconFailed = ref(false)
@@ -61,7 +64,12 @@ const portText = computed(() => {
   return parts.length ? parts.join(' · ') : '—'
 })
 
-const consoleSupported = computed(() => node.value?.console === 'telnet')
+const consoleSupported = computed(() => {
+  const current = node.value
+  if (!current) return false
+  const kind = consoleConnectKindOf(current.console, current.url)
+  return kind === 'telnet' || kind === 'vnc' || kind === 'rdp'
+})
 
 const presetName = computed(() => {
   const current = node.value
@@ -80,7 +88,7 @@ async function runNode(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        `将停止并擦除（wipe）节点「${current.name}」已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），不可撤销。\n\n实验的预配（配置集）本身不会被修改；下次启动时，若该节点设置了「启动预配」，会重新按预配加载，否则从镜像初始状态启动。`,
+        `将停止并擦除节点「${current.name}」的运行配置与数据，不可撤销；实验预配不受影响。`,
         '擦除节点配置（Wipe）',
         { confirmButtonText: '擦除配置', cancelButtonText: '取消', type: 'warning' }
       )
@@ -121,7 +129,7 @@ async function openConsole(): Promise<void> {
   }
   if (!consoleSupported.value) {
     ElMessage.warning(
-      `该节点使用 ${String(current.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
+      `暂不支持 ${String(current.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
     )
     return
   }
@@ -131,7 +139,10 @@ async function openConsole(): Promise<void> {
       name: current.name,
       url: current.url || '',
       path: workspace.labPath,
-      vendorHint: detectVendorFromImage(current.image, current.template) ?? undefined
+      vendorHint: detectVendorFromImage(current.image, current.template) ?? undefined,
+      kind: consoleConnectKindOf(current.console, current.url),
+      consoleType: current.console,
+      eveHost: session.serverHost
     })
   } catch (err) {
     ElMessage.error(errorMessage(err))
@@ -194,7 +205,7 @@ async function openConsole(): Promise<void> {
           plain
           :icon="Monitor"
           :disabled="node.status !== 2 || !consoleSupported"
-          :title="consoleSupported ? '在底部控制台打开（可在控制台上弹出为独立窗口）' : '该节点使用 VNC / RDP 控制台'"
+          :title="consoleSupported ? '打开控制台' : '暂不支持该控制台类型'"
           @click="openConsole"
         >
           打开控制台
@@ -261,10 +272,6 @@ async function openConsole(): Promise<void> {
         </dl>
       </section>
 
-      <div class="tip-box">
-        <b>小提示</b>
-        <p>双击画布中的节点可直接打开控制台。「擦除配置」即 EVE 的 Wipe：清除节点已保存的配置（startup-config、NVRAM 等），不会改动实验预配；下次启动按节点的「启动预配」重新加载。</p>
-      </div>
     </template>
 
     <template v-else>
@@ -308,10 +315,6 @@ async function openConsole(): Promise<void> {
         </dl>
       </section>
 
-      <div class="tip-box">
-        <b>位置可写回</b>
-        <p>节点启停、擦除 / 导出配置可在此操作；拖动节点或网络会写回 EVE 实验位置（可在画布工具栏锁定拓扑，避免误拖）。新建节点、连线与修改结构请回到 EVE-NG 网页端。</p>
-      </div>
     </template>
   </aside>
 </template>
@@ -519,27 +522,6 @@ async function openConsole(): Promise<void> {
 .text-amber {
   color: var(--warn-text) !important;
   font-weight: 600;
-}
-
-.tip-box {
-  padding: 12px 13px;
-  border-radius: 11px;
-  background: var(--panel-2);
-  border: 1px solid var(--line-soft);
-
-  b {
-    display: block;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-2);
-    margin-bottom: 4px;
-  }
-
-  p {
-    font-size: 12px;
-    line-height: 1.7;
-    color: var(--text-3);
-  }
 }
 
 .insp-empty {

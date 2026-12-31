@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Delete, Download, Monitor, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Download, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useUiStore } from '@/stores/ui'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { errorMessage, unwrap } from '@/api'
@@ -157,7 +157,6 @@ async function checkHealth(): Promise<void> {
 const starting = ref(false)
 const stopping = ref(false)
 const exporting = ref(false)
-const nativeBusy = ref(false)
 const capturing = ref(false)
 const streamConnected = ref(false)
 const session = ref<CaptureAgentSession | null>(null)
@@ -571,30 +570,6 @@ async function exportPcap(): Promise<void> {
   }
 }
 
-async function fallbackNative(): Promise<void> {
-  const node = selectedNode.value
-  const iface = selectedIface.value
-  if (!node || !iface || nativeBusy.value || !workspace.labPath) return
-  nativeBusy.value = true
-  try {
-    const res = await unwrap(
-      window.eve.startCapture({
-        path: workspace.labPath,
-        nodeId: node.id,
-        ifaceId: iface.id,
-        nodeName: node.name,
-        ifaceName: iface.name
-      })
-    )
-    ElMessage.success({ message: res.message, duration: 6000 })
-    ui.closeCapture()
-  } catch (err) {
-    ElMessage.error(errorMessage(err))
-  } finally {
-    nativeBusy.value = false
-  }
-}
-
 function stopQuietly(): void {
   const id = activeSessionId.value
   if (id && capturing.value) {
@@ -684,6 +659,7 @@ const previewLabel = computed(() => {
     v-model="visible"
     width="min(1240px, 96vw)"
     top="4vh"
+    draggable
     append-to-body
     :close-on-click-modal="false"
     class="capture-dialog capture-agent-dialog"
@@ -716,10 +692,7 @@ const previewLabel = computed(() => {
       <div v-if="agentError && !agentHealth" class="capx-agent-error">
         <b>未连接到 capture-agent（/api/capture-web）</b>
         <p>{{ agentError }}</p>
-        <p>
-          应用内抓包依赖 EVE 主机上的 capture-agent 服务，请确认已安装并重启 Apache（详见
-          <code>agent/install.sh</code> 与 README）。也可以点右下角「改用 EVE 内置抓包（RDP）」。
-        </p>
+        <p>请在 EVE 主机安装 capture-agent 并重启 Apache，方法见 <code>agent/install.sh</code>。</p>
       </div>
 
       <div class="capx-toolbar">
@@ -760,8 +733,8 @@ const previewLabel = computed(() => {
           clearable
           spellcheck="false"
           :disabled="capturing || starting"
-          placeholder="BPF 抓包过滤：如 icmp、tcp port 179、host 10.0.0.1"
-          title="BPF 抓包过滤器（libpcap 语法），开始抓包时交给 tcpdump 生效；抓包中不可修改"
+          placeholder="BPF 过滤：icmp、tcp port 179"
+          title="开始抓包前生效（tcpdump 语法）"
         />
 
         <el-button
@@ -789,7 +762,7 @@ const previewLabel = computed(() => {
           size="small"
           :icon="pausedDisplay ? VideoPlay : VideoPause"
           :disabled="!capturing && !packets.length"
-          :title="pausedDisplay ? '继续接收并显示实时报文' : '暂停刷新报文列表（抓包仍在继续，pcap 仍会记录）'"
+          :title="pausedDisplay ? '继续显示' : '暂停显示'"
           @click="pausedDisplay = !pausedDisplay"
         >
           {{ pausedDisplay ? '继续显示' : '暂停显示' }}
@@ -837,7 +810,7 @@ const previewLabel = computed(() => {
           clearable
           spellcheck="false"
           :class="{ 'capx-filter-invalid': !filterValid }"
-          :placeholder="filterValid ? '显示过滤器（Wireshark 风格）：tcp.port == 179、ip.addr == 10.0.0.1、dns.qry.name contains example、arp、icmp，支持 and / or / not 与括号' : '显示过滤器语法无效，当前显示全部报文'"
+          :placeholder="filterValid ? '显示过滤：arp、tcp.port == 179、ip.addr == 10.0.0.1' : '过滤表达式无效，显示全部报文'"
         />
         <div class="capx-chips">
           <el-button
@@ -910,21 +883,8 @@ const previewLabel = computed(() => {
 
     <template #footer>
       <div class="capx-foot">
-        <span class="capx-foot-note">
-          抓包在 EVE 主机上由 capture-agent 执行，实时列表为完整报文；重放会把原报文注入所选接口；追踪流会按 TCP 序号 / UDP 顺序重组当前已捕获报文。
-        </span>
+        <span class="capx-foot-note">capture-agent 实时抓包 · 支持重放与追踪流</span>
         <div class="capx-foot-btns">
-          <el-button
-            size="small"
-            text
-            :icon="Monitor"
-            :loading="nativeBusy"
-            :disabled="!selectedNode || !selectedIface || capturing"
-            title="不经过 capture-agent，改用 EVE 内置抓包并通过系统 RDP 打开 Wireshark"
-            @click="fallbackNative"
-          >
-            改用 EVE 内置抓包（RDP）
-          </el-button>
           <el-button size="small" @click="visible = false">关闭</el-button>
         </div>
       </div>
@@ -956,7 +916,7 @@ const previewLabel = computed(() => {
         />
       </el-select>
       <p class="rpl-hint">
-        重放不会修改报文内容（源/目的 MAC、IP、载荷保持原样）。若报文来自节点 A 发往节点 B，请选择 B 的接口；若报文是回给当前抓包节点的，选择当前节点的接口即可。
+        原样注入所选接口；跨节点重放请选择接收方接口。
         <template v-if="replayTarget"> 将注入 <code>{{ replayTarget.nodeName }} · {{ replayTarget.ifaceName }}</code>。</template>
       </p>
     </div>

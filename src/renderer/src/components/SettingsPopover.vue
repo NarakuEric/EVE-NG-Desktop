@@ -87,7 +87,7 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
             :value="option.value"
           />
         </el-select>
-        <span class="ap-tip">按网络工程师习惯高亮配置与命令输出：厂商关键字、接口、IP、MAC、数字、注释与错误提示。自动识别会按提示符与命令判断厂商。</span>
+        <span class="ap-tip">按提示符与命令自动识别设备厂商并高亮输出</span>
       </section>
 
       <section class="ap-section two">

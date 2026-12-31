@@ -10,7 +10,6 @@ import type {
   CaptureAgentStartPayload,
   CaptureReplayPayload,
   CaptureReplayResult,
-  CaptureStartInfo,
   ConsoleMode,
   EveConfigSet,
   EveInterface,
@@ -38,6 +37,7 @@ import {
   normalizePictures,
   normalizeTopology
 } from '@shared/normalize'
+import { friendlyAuthMessage, isTimeoutAuthError } from '@shared/auth-message'
 
 export interface ServerAddress {
   base: string
@@ -65,7 +65,9 @@ export function classifyJsEnd(body: JsResponse, httpStatus = 200): ApiError {
   const message = body.message || `服务器返回错误（${body.code ?? httpStatus}）`
   const code = body.code ?? httpStatus
   const numericCode = Number(code)
-  if (body.status === 'unauthorized' || numericCode === 401) return { kind: 'auth', message, code }
+  if (body.status === 'unauthorized' || numericCode === 401 || numericCode === 90001) {
+    return { kind: 'auth', message, code }
+  }
   if (body.status === 'forbidden' || numericCode === 403) return { kind: 'forbidden', message, code }
   if (body.status === 'error' || httpStatus >= 500) return { kind: 'error', message, code }
   return { kind: 'fail', message, code }
@@ -135,6 +137,46 @@ export class EveClient {
     return this.consoleMode
   }
 
+  getServerHost(): string {
+    if (!this.config) return '127.0.0.1'
+    try {
+      return new URL(this.config.base).hostname
+    } catch {
+      return '127.0.0.1'
+    }
+  }
+
+  getServerBase(): string {
+    return this.config?.base || ''
+  }
+
+  getCookieHeader(): string {
+    if (!this.jar || !this.config) return ''
+    try {
+      return this.jar.getCookieStringSync(`${this.config.base}/`)
+    } catch {
+      return ''
+    }
+  }
+
+  /** EVE Pro 流量洞察过滤规则（带颜色，用于线缆流量动画着色） */
+  async getLabFilters(path: string): Promise<ApiResult<{ uuid: string; color: string; title: string }[]>> {
+    const res = await this.request<unknown>('GET', `/labs/${encodePath(path)}/filter`)
+    if (!res.ok) return res
+    const raw = Array.isArray(res.data) ? res.data : []
+    const list = raw
+      .map((item) => {
+        const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
+        return {
+          uuid: String(obj.uuid ?? obj.filter_uuid ?? obj.id ?? ''),
+          color: String(obj.color ?? ''),
+          title: String(obj.title ?? obj.name ?? '')
+        }
+      })
+      .filter((item) => item.uuid)
+    return { ok: true, data: list }
+  }
+
   setConsoleMode(mode: ConsoleMode): void {
     this.consoleMode = mode === 'h5-only' ? 'h5-only' : 'direct'
   }
@@ -142,12 +184,13 @@ export class EveClient {
   /** 仅 H5 终端模式：申请一次性控制台票据（telnet 节点由 EVE 的 /console-ws 转发） */
   async getConsoleTicket(
     path: string,
-    nodeId: number
+    nodeId: number,
+    mode?: 'guac'
   ): Promise<ApiResult<{ ticket: string; sat: number }>> {
     const res = await this.rawRequest<{ ticket?: unknown; sat?: unknown }>(
       'POST',
       `/labs/${encodePath(path)}/nodes/${nodeId}/console/ticket`,
-      { body: {}, timeout: 20000 }
+      { body: mode ? { mode } : {}, timeout: 20000 }
     )
     if (!res.ok) return { ok: false, error: res.error }
     const raw = res.data.data as { ticket?: unknown; sat?: unknown } | undefined
@@ -267,15 +310,31 @@ export class EveClient {
     this.http = instance
   }
 
+  /** 会话自然超时（90001 / 401）时复用已保存凭据自动续期；并发请求共享同一次登录 */
+  private async reloginSilently(): Promise<ApiResult<EveUser>> {
+    const cfg = this.config
+    if (!cfg?.password) return { ok: false, error: { kind: 'auth', message: '未保存密码，请重新登录' } }
+    const res = await this.login(cfg.base, cfg.username, cfg.password)
+    if (!res.ok) {
+      this.loggedIn = false
+      return { ...res, error: { ...res.error, message: friendlyAuthMessage(res.error.message) } }
+    }
+    return res
+  }
+
   private async rawRequest<T>(
     method: Method,
     path: string,
-    options: { timeout?: number; body?: unknown } = {}
+    options: { timeout?: number; body?: unknown } = {},
+    allowReauth = true
   ): Promise<ApiResult<{ data: T | undefined; message: string; raw: JsResponse<T> }>> {
     if (!this.http || !this.config) {
       return { ok: false, error: { kind: 'auth', message: '尚未连接服务器' } }
     }
     if (!this.loggedIn) {
+      if (allowReauth && this.config.password && (await this.reloginSilently()).ok) {
+        return this.rawRequest(method, path, options, false)
+      }
       return { ok: false, error: { kind: 'auth', message: '登录已失效，请重新登录' } }
     }
     try {
@@ -302,8 +361,15 @@ export class EveClient {
         }
       }
       const error = classifyJsEnd(body, res.status)
+      // 参考 EVE-NG Lab Exam：仅 90001 / 401 超时自动重登并重试一次；
+      // 412 / 90014（其他终端登录或密码错误）不重登，避免把浏览器会话顶掉或陷入循环。
+      if (error.kind === 'auth' && allowReauth && isTimeoutAuthError(error)) {
+        const renewed = await this.reloginSilently()
+        if (renewed.ok) return this.rawRequest(method, path, options, false)
+        return { ok: false, error: renewed.error }
+      }
       if (error.kind === 'auth') this.loggedIn = false
-      return { ok: false, error }
+      return { ok: false, error: { ...error, message: friendlyAuthMessage(error.message) } }
     } catch (err) {
       return { ok: false, error: networkError(err) }
     }
@@ -498,35 +564,6 @@ export class EveClient {
     return { ok: true, data: normalizeNodeInterfaces(ifaceRes.data, topology, nodeId) }
   }
 
-  /**
-   * 启动 EVE 内置抓包（native 模式：EVE 主机创建抓包容器并返回 RDP 端口）。
-   * 返回 { port, url }，url 形如 rdp/?target=<host>&port=<port>，下载后即标准 .rdp 文件。
-   */
-  async startCapture(
-    path: string,
-    nodeId: number,
-    ifaceId: number,
-    labId: number | string = '1'
-  ): Promise<ApiResult<{ port: number; url: string }>> {
-    const res = await this.rawRequest<unknown>('POST', `/capture/${encodePath(path)}`, {
-      body: {
-        lab_id: String(labId ?? '1'),
-        node_id: String(nodeId),
-        if_id: String(ifaceId),
-        capture_mode: 1
-      },
-      timeout: 30000
-    })
-    if (!res.ok) return { ok: false, error: res.error }
-    const raw = res.data.raw as { url?: unknown; port?: unknown; data?: { id?: unknown } }
-    const url = typeof raw.url === 'string' ? raw.url : ''
-    const port = Number(raw.port)
-    if (!url || !Number.isFinite(port) || port <= 0) {
-      return { ok: false, error: { kind: 'fail', message: '抓包服务没有返回有效的抓包窗口地址' } }
-    }
-    return { ok: true, data: { port, url } }
-  }
-
   /** capture-agent 通用请求（走 /api/capture-web 前缀，由 EveClient 的 Cookie 拦截器带上登录 Cookie） */
   private async agentRequest<T>(
     method: Method,
@@ -719,37 +756,6 @@ export class EveClient {
       }
       this.pictureCache.set(key, dataUrl)
       return { ok: true, data: dataUrl }
-    } catch (err) {
-      return { ok: false, error: networkError(err) }
-    }
-  }
-
-  /** 用当前会话 Cookie 下载抓包窗口的 .rdp 文件内容（/rdp/?target=...&port=...） */
-  async downloadCaptureRdp(relativeUrl: string): Promise<ApiResult<string>> {
-    if (!this.http || !this.config) {
-      return { ok: false, error: { kind: 'auth', message: '尚未连接服务器' } }
-    }
-    if (!this.loggedIn) {
-      return { ok: false, error: { kind: 'auth', message: '登录已失效，请重新登录' } }
-    }
-    const origin = this.config.base.replace(/\/api$/i, '')
-    const clean = relativeUrl.replace(/^\/+/, '')
-    if (!/^rdp\/\?/i.test(clean)) {
-      return { ok: false, error: { kind: 'fail', message: '抓包窗口地址格式不受支持' } }
-    }
-    try {
-      const res = await this.http.request<string>({
-        method: 'GET',
-        url: `${origin}/${clean}`,
-        responseType: 'text',
-        transformResponse: [(data: unknown) => data],
-        timeout: 20000,
-        validateStatus: () => true
-      })
-      if (res.status !== 200 || typeof res.data !== 'string' || !/full address/i.test(res.data)) {
-        return { ok: false, error: { kind: 'fail', message: `获取抓包窗口配置失败（HTTP ${res.status}）` } }
-      }
-      return { ok: true, data: res.data }
     } catch (err) {
       return { ok: false, error: networkError(err) }
     }

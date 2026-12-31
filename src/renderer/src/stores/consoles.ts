@@ -12,6 +12,11 @@ export interface ConsoleSessionMeta {
   status: 'connected' | 'closed'
   reason?: string
   createdAt: number
+  kind?: 'telnet' | 'vnc' | 'rdp'
+  consoleType?: string
+  eveHost?: string
+  transport?: 'telnet' | 'h5-telnet' | 'vnc' | 'rdp'
+  connectUrl?: string
 }
 
 interface ConsoleState {
@@ -27,7 +32,7 @@ export const useConsoleStore = defineStore('consoles', {
     sessions: [],
     activeId: '',
     visible: false,
-    height: 300,
+    height: 248,
     openingNodeId: null
   }),
   getters: {
@@ -36,7 +41,16 @@ export const useConsoleStore = defineStore('consoles', {
     }
   },
   actions: {
-    async open(node: { id: number; name: string; url: string; path: string; vendorHint?: TermVendor }): Promise<void> {
+    async open(node: {
+      id: number
+      name: string
+      url: string
+      path: string
+      vendorHint?: TermVendor
+      kind?: 'telnet' | 'vnc' | 'rdp'
+      consoleType?: string
+      eveHost?: string
+    }): Promise<void> {
       const existing = this.sessions.find(
         (session) =>
           session.nodeId === node.id && session.path === node.path && session.status === 'connected'
@@ -55,7 +69,10 @@ export const useConsoleStore = defineStore('consoles', {
             nodeName: node.name,
             url: node.url,
             path: node.path,
-            vendorHint: node.vendorHint
+            vendorHint: node.vendorHint,
+            kind: node.kind,
+            consoleType: node.consoleType,
+            eveHost: node.eveHost
           },
           120,
           32
@@ -71,7 +88,12 @@ export const useConsoleStore = defineStore('consoles', {
           path: node.path,
           vendorHint: node.vendorHint,
           status: 'connected',
-          createdAt: Date.now()
+          createdAt: Date.now(),
+          kind: node.kind,
+          consoleType: node.consoleType,
+          eveHost: node.eveHost,
+          transport: res.data.transport || 'telnet',
+          connectUrl: res.data.connectUrl
         }
         this.sessions.push(meta)
         this.activeId = meta.id
@@ -89,7 +111,10 @@ export const useConsoleStore = defineStore('consoles', {
         name: stale.nodeName,
         url: stale.url,
         path: stale.path,
-        vendorHint: stale.vendorHint
+        vendorHint: stale.vendorHint,
+        kind: stale.kind,
+        consoleType: stale.consoleType,
+        eveHost: stale.eveHost
       }
       this.remove(stale.id)
       try {

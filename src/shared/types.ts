@@ -195,22 +195,6 @@ export interface CapturePcapExport {
   size: number
 }
 
-export interface CaptureStartPayload {
-  path: string
-  nodeId: number
-  ifaceId: number
-  nodeName: string
-  ifaceName: string
-}
-
-export interface CaptureStartInfo {
-  port: number
-  url: string
-  rdpPath: string
-  opened: boolean
-  message: string
-}
-
 export interface EveNetwork {
   id: number
   name: string
@@ -336,14 +320,24 @@ export interface ConsoleTarget {
   nodeId: number
   nodeName: string
   url: string
-  /** 节点所属实验路径（仅 H5 终端模式申请控制台票据时必需） */
+  /** 节点所属实验路径（H5 终端 / RDP 票据必需） */
   path?: string
   /** 根据镜像名推断的控制台厂商提示（用于终端语法高亮） */
   vendorHint?: TermVendor
+  /** 控制台类型；缺省按 console / url 自动推断 */
+  kind?: 'telnet' | 'vnc' | 'rdp'
+  /** console 字段（用于推断 vnc / rdp） */
+  consoleType?: string
+  /** EVE 服务器主机（VNC 地址缺失时兜底） */
+  eveHost?: string
 }
 
 export interface ConsoleOpenResult {
   sessionId: string
+  /** 图形控制台通道类型；telnet / h5-telnet 走 xterm.js */
+  transport?: 'telnet' | 'h5-telnet' | 'vnc' | 'rdp'
+  /** VNC 本地代理或 RDP Guacamole WebSocket 地址 */
+  connectUrl?: string
 }
 
 export interface ConsoleDataEvent {
@@ -358,6 +352,11 @@ export interface DetachedConsoleTab {
   url: string
   path: string
   vendorHint?: TermVendor
+  kind?: 'telnet' | 'vnc' | 'rdp'
+  consoleType?: string
+  eveHost?: string
+  transport?: 'telnet' | 'h5-telnet' | 'vnc' | 'rdp'
+  connectUrl?: string
 }
 
 export interface DetachedTabsState {
@@ -472,6 +471,18 @@ export interface LocalInstallPickResult extends UpdateInstallResult {
   canceled?: boolean
 }
 
+export interface TrafficMatchInfo {
+  nodeId: number
+  ifaceId: string
+  filters: { uuid: string; packets: number; bytes: number; color: string; title: string }[]
+}
+
+export interface TrafficFilterInfo {
+  uuid: string
+  color: string
+  title: string
+}
+
 export interface EveBridge {
   app: {
     info: () => Promise<AppInfo>
@@ -504,7 +515,6 @@ export interface EveBridge {
     data: (labPath: string, id: string) => Promise<ApiResult<string>>
     remove: (labPath: string, id: string) => Promise<ApiResult<LocalTopologyPicture[]>>
   }
-  startCapture: (payload: CaptureStartPayload) => Promise<ApiResult<CaptureStartInfo>>
   capture: {
     agentHealth: () => Promise<ApiResult<CaptureAgentHealth>>
     startAgent: (payload: CaptureAgentStartPayload) => Promise<ApiResult<CaptureAgentSession>>
@@ -512,6 +522,12 @@ export interface EveBridge {
     exportPcap: (sessionId: string, suggestedName: string) => Promise<ApiResult<CapturePcapExport | null>>
     replay: (sessionId: string, payload: CaptureReplayPayload) => Promise<ApiResult<CaptureReplayResult>>
     onEvent: (cb: (event: CaptureStreamEvent) => void) => () => void
+  }
+  traffic: {
+    start: () => Promise<ApiResult<boolean>>
+    stop: () => Promise<ApiResult<boolean>>
+    filters: (labPath: string) => Promise<ApiResult<TrafficFilterInfo[]>>
+    onMatches: (cb: (matches: TrafficMatchInfo[]) => void) => () => void
   }
   openConsoleWindow: (target: ConsoleTarget) => Promise<ApiResult<boolean>>
   setConsoleMode: (mode: ConsoleMode) => Promise<ConsoleMode>

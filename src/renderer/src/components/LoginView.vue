@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { Link, Lock, User } from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
 import { useUpdateStore } from '@/stores/update'
+import { friendlyAuthMessage } from '@shared/auth-message'
 
 const session = useSessionStore()
 const update = useUpdateStore()
@@ -26,11 +27,7 @@ onMounted(async () => {
 })
 
 function loginErrorMessage(message: string): string {
-  const raw = String(message || '').trim()
-  if (/invalid username\/password|90014/i.test(raw)) {
-    return '用户名或密码错误（EVE-NG 90014）。若密码确认无误，请检查该账号是否已在其他终端登录——同一账号仅允许一处在线。'
-  }
-  return raw || '登录失败，请检查服务器地址与账号信息'
+  return friendlyAuthMessage(message)
 }
 
 async function submit(): Promise<void> {
@@ -82,7 +79,7 @@ async function submit(): Promise<void> {
       </div>
 
       <div class="hero-copy">
-        <p class="kicker">DESKTOP SHELL · EVE-NG API</p>
+        <p class="kicker">EVE-NG DESKTOP</p>
         <h1>把 EVE-NG 实验<br />装进一张安静的工作台。</h1>
         <p class="sub">
           基于 EVE-NG 官方 API 的桌面工作台：浏览实验库、查看拓扑、启停节点、内嵌控制台，一处完成。
@@ -125,7 +122,7 @@ async function submit(): Promise<void> {
           </span>
           <div>
             <b>拓扑画布</b>
-            <p>沿用 UNL 渲染内核，原尺寸图标与链路样式</p>
+            <p>原样呈现节点与链路，可拖动写回</p>
           </div>
         </li>
         <li>

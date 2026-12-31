@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.0.1', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.1.0', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -106,7 +106,7 @@ async function onInstall(): Promise<void> {
   const from = update.result?.currentVersion || build.value.version
   try {
     await ElMessageBox.confirm(
-      `即将把 v${from} 更新到 v${manifest.value.version}。\n\n更新会下载官方 exe 安装包并校验 SHA512，随后应用自动退出并由安装程序完成覆盖升级；本地连接配置、外观设置与逻辑拓扑缓存不会丢失。`,
+      `即将把 v${from} 更新到 v${manifest.value.version}。将下载官方安装包并校验 SHA512 后覆盖升级；本地配置与逻辑拓扑缓存会保留。`,
       '确认更新',
       { confirmButtonText: '下载并更新', cancelButtonText: '取消', type: 'info' }
     )

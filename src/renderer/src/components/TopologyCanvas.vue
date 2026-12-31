@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Aim, FullScreen, Lock, PriceTag, Unlock } from '@element-plus/icons-vue'
+import { Aim, Connection, FullScreen, Lock, PriceTag, Share, Unlock } from '@element-plus/icons-vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useConsoleStore } from '@/stores/consoles'
 import { useLayoutStore, type ViewMode } from '@/stores/layout'
@@ -10,6 +10,10 @@ import { useAppearanceStore } from '@/stores/appearance'
 import { errorMessage } from '@/api'
 import { buildUnlXml } from '@shared/unl'
 import { detectVendorFromImage } from '@shared/term-highlight'
+import { consoleConnectKindOf } from '@shared/console'
+import { useSessionStore } from '@/stores/session'
+import { useTrafficStore } from '@/stores/traffic'
+import { buildWirelessOverlay } from '@shared/wireless'
 import LogicalTopologyView from './LogicalTopologyView.vue'
 
 const workspace = useWorkspaceStore()
@@ -17,6 +21,8 @@ const consoles = useConsoleStore()
 const layout = useLayoutStore()
 const ui = useUiStore()
 const appearance = useAppearanceStore()
+const session = useSessionStore()
+const traffic = useTrafficStore()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
 const kernelReady = ref(false)
@@ -26,6 +32,22 @@ const showLabels = ref(true)
 /** 拓扑锁定状态：按实验路径保存在 localStorage，锁定后禁止拖动节点与网络 */
 const LOCK_KEY = 'eve-desktop.topologyLocks.v1'
 const locked = ref(false)
+const WIRELESS_KEY = 'eve-desktop.wirelessCoverage.v1'
+const wirelessEnabled = ref(false)
+try {
+  wirelessEnabled.value = localStorage.getItem(WIRELESS_KEY) === '1'
+} catch {
+  /* 忽略 */
+}
+function toggleWireless(): void {
+  wirelessEnabled.value = !wirelessEnabled.value
+  try {
+    localStorage.setItem(WIRELESS_KEY, wirelessEnabled.value ? '1' : '0')
+  } catch {
+    /* 忽略 */
+  }
+  postWireless()
+}
 let lastPositionError = ''
 
 function readLocks(): Record<string, boolean> {
@@ -99,6 +121,28 @@ function postTheme(): void {
   })
 }
 
+function postTraffic(): void {
+  post({ type: 'traffic', enabled: traffic.enabled, flows: traffic.flows })
+}
+
+function postWireless(): void {
+  const overlay = wirelessEnabled.value
+    ? buildWirelessOverlay(
+        nodes.value.map((n) => ({
+          id: n.id,
+          name: n.name,
+          left: n.left,
+          top: n.top,
+          status: n.status,
+          template: n.template,
+          icon: n.icon,
+          image: n.image
+        }))
+      )
+    : { coverages: [], signals: [] }
+  post({ type: 'wireless', enabled: wirelessEnabled.value, ...overlay })
+}
+
 function sendLoad(force = false): void {
   if (!kernelReady.value || !hasNodes.value || !snapshot.value) return
   if (!force && attemptedVersion === workspace.structureVersion) return
@@ -138,6 +182,8 @@ function onMessage(event: MessageEvent): void {
       post({ type: 'labels', visible: showLabels.value })
       postLayoutEdit()
       postTheme()
+      postTraffic()
+      postWireless()
       break
     case 'error':
       loading.value = false
@@ -196,7 +242,8 @@ async function openConsole(nodeId: number): Promise<void> {
     ElMessage.info(`${node.name} 尚未运行，启动后再打开控制台`)
     return
   }
-  if (node.console !== 'telnet') {
+  const kind = consoleConnectKindOf(node.console, node.url)
+  if (kind !== 'telnet' && kind !== 'vnc' && kind !== 'rdp') {
     ElMessage.warning(`${node.name} 使用 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`)
     return
   }
@@ -206,7 +253,10 @@ async function openConsole(nodeId: number): Promise<void> {
       name: node.name,
       url: node.url || '',
       path: workspace.labPath,
-      vendorHint: detectVendorFromImage(node.image, node.template) ?? undefined
+      vendorHint: detectVendorFromImage(node.image, node.template) ?? undefined,
+      kind,
+      consoleType: node.console,
+      eveHost: session.serverHost
     })
   } catch (err) {
     ElMessage.error(errorMessage(err))
@@ -229,6 +279,7 @@ watch(
     renderError.value = ''
     locked.value = Boolean(readLocks()[path])
     lastPositionError = ''
+    void traffic.sync()
     if (kernelReady.value) postLayoutEdit()
   },
   { immediate: true }
@@ -251,6 +302,7 @@ watch(
 watch(statusKey, () => {
   if (kernelReady.value && hasNodes.value) {
     post({ type: 'statuses', statuses: statusMap.value })
+    postWireless()
   }
 })
 
@@ -287,8 +339,16 @@ onMounted(() => {
   window.addEventListener('message', onMessage)
 })
 
+watch(
+  () => traffic.version,
+  () => {
+    if (kernelReady.value) postTraffic()
+  }
+)
+
 onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage)
+  traffic.dispose()
 })
 
 defineExpose({ fit })
@@ -334,7 +394,7 @@ defineExpose({ fit })
         :class="{ active: layout.mode === 'topology' }"
         role="tab"
         :aria-selected="layout.mode === 'topology'"
-        title="拓扑画布：拖动节点或网络会直接写回 EVE 实验"
+        title="物理拓扑"
         @click="setMode('topology')"
       >
         拓扑
@@ -344,7 +404,7 @@ defineExpose({ fit })
         :class="{ active: layout.mode === 'pictures' }"
         role="tab"
         :aria-selected="layout.mode === 'pictures'"
-        title="逻辑拓扑图片（本地导入，可多张切换）"
+        title="本地逻辑拓扑图"
         @click="setMode('pictures')"
       >
         逻辑拓扑
@@ -366,12 +426,30 @@ defineExpose({ fit })
         class="tool-btn lock-btn"
         :class="{ active: locked }"
         :icon="locked ? Lock : Unlock"
-        :title="locked ? '拓扑已锁定：点击解锁后可拖动节点与网络' : '锁定拓扑：锁定后拖动节点与网络不会生效'"
+        :title="locked ? '解锁拓扑' : '锁定拓扑'"
         @click="toggleLock"
       >
         {{ locked ? '已锁定' : '锁定' }}
       </el-button>
-      <el-button class="tool-btn" :icon="Aim" title="应用内抓包（capture-agent）" @click="openCapture">抓包</el-button>
+      <el-button
+        class="tool-btn"
+        :class="{ active: wirelessEnabled }"
+        :icon="Connection"
+        title="无线 AP 覆盖与终端信号（只读）"
+        @click="toggleWireless"
+      >
+        无线
+      </el-button>
+      <el-button
+        class="tool-btn"
+        :class="{ active: traffic.enabled }"
+        :icon="Share"
+        title="线缆流量方向（EVE 流量洞察）"
+        @click="traffic.toggle()"
+      >
+        流量
+      </el-button>
+      <el-button class="tool-btn" :icon="Aim" title="应用内抓包" @click="openCapture">抓包</el-button>
     </div>
 
     <div v-if="hasNodes && layout.mode !== 'pictures'" class="canvas-legend">
@@ -382,9 +460,6 @@ defineExpose({ fit })
         <span class="legend-item iface-legend serial"><i class="iface-dot"></i>Serial</span>
         <span class="legend-item iface-legend pos"><i class="iface-dot"></i>POS</span>
       </template>
-      <span class="legend-hint">
-        {{ locked ? '拓扑已锁定（拖动不生效）· 双击节点打开控制台 · 滚轮缩放' : '拖动节点 / 网络写回 EVE · 双击节点打开控制台 · 滚轮缩放' }}
-      </span>
     </div>
 
     <LogicalTopologyView v-if="layout.mode === 'pictures' && snapshot" />
@@ -614,16 +689,5 @@ defineExpose({ fit })
     background: #ffedd5;
   }
 
-  .legend-hint {
-    padding-left: 13px;
-    border-left: 1px solid var(--line);
-    color: var(--text-3);
-  }
-}
-
-@media (max-width: 1320px) {
-  .legend-hint {
-    display: none;
-  }
 }
 </style>

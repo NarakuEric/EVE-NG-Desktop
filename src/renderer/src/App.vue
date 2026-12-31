@@ -31,7 +31,16 @@ onMounted(() => {
     // 独立窗口里点「停靠回底栏」时，主进程把标签回传给主窗口，在这里重新在底栏打开
     offRedock = window.eve.windowConsole.onRedock((tab) => {
       void consoles
-        .open({ id: tab.nodeId, name: tab.nodeName, url: tab.url, path: tab.path, vendorHint: tab.vendorHint })
+        .open({
+          id: tab.nodeId,
+          name: tab.nodeName,
+          url: tab.url,
+          path: tab.path,
+          vendorHint: tab.vendorHint,
+          kind: tab.kind,
+          consoleType: tab.consoleType,
+          eveHost: tab.eveHost
+        })
         .catch((err) => ElMessage.error(err instanceof Error ? err.message : String(err)))
     })
   }

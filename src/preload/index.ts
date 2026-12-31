@@ -8,6 +8,7 @@ import type {
   DetachedTabsState,
   EveBridge,
   LocalInstallPickResult,
+  TrafficMatchInfo,
   UpdateCheckResult,
   UpdateInstallResult,
   UpdateProgress,
@@ -43,7 +44,6 @@ const api: EveBridge = {
     data: (labPath, id) => ipcRenderer.invoke('topology:data', labPath, id),
     remove: (labPath, id) => ipcRenderer.invoke('topology:remove', labPath, id)
   },
-  startCapture: (payload) => ipcRenderer.invoke('eve:capture-start', payload),
   capture: {
     agentHealth: () => ipcRenderer.invoke('capture:agent-health'),
     startAgent: (payload) => ipcRenderer.invoke('capture:agent-start', payload),
@@ -56,6 +56,16 @@ const api: EveBridge = {
       const listener = (_event: IpcRendererEvent, event: CaptureStreamEvent): void => cb(event)
       ipcRenderer.on('capture:event', listener)
       return () => ipcRenderer.removeListener('capture:event', listener)
+    }
+  },
+  traffic: {
+    start: () => ipcRenderer.invoke('traffic:start'),
+    stop: () => ipcRenderer.invoke('traffic:stop'),
+    filters: (labPath) => ipcRenderer.invoke('traffic:filters', labPath),
+    onMatches: (cb) => {
+      const listener = (_event: IpcRendererEvent, matches: TrafficMatchInfo[]): void => cb(matches)
+      ipcRenderer.on('traffic:matches', listener)
+      return () => ipcRenderer.removeListener('traffic:matches', listener)
     }
   },
   openConsoleWindow: (target) => ipcRenderer.invoke('console:open-window', target),

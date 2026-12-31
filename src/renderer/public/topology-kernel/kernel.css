@@ -191,3 +191,108 @@ body.k-dark .eve-interface.iface-pos {
 body.layout-locked .topology-node {
   cursor: pointer;
 }
+
+/* EVE 流量洞察：线缆流向动画覆盖层 */
+#traffic-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 6;
+}
+
+#traffic-overlay .tf-line {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 9 13;
+  opacity: 0.8;
+  animation: tf-dash-fwd 0.9s linear infinite;
+}
+
+#traffic-overlay .tf-line.rev {
+  animation-name: tf-dash-rev;
+}
+
+#traffic-overlay .tf-line.undir {
+  animation: tf-breathe 1.6s ease-in-out infinite;
+}
+
+#traffic-overlay .tf-dot {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+@keyframes tf-dash-fwd {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+@keyframes tf-dash-rev {
+  to {
+    stroke-dashoffset: 22;
+  }
+}
+
+@keyframes tf-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 无线覆盖可视化覆盖层 */
+#wireless-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+
+#wireless-overlay .wl-ring {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 6;
+  opacity: 0.55;
+}
+
+#wireless-overlay .wl-core {
+  fill: rgba(16, 185, 129, 0.08);
+  stroke: #10b981;
+}
+
+#wireless-overlay .wl-mid {
+  fill: rgba(245, 158, 11, 0.05);
+  stroke: #f59e0b;
+}
+
+#wireless-overlay .wl-outer {
+  fill: rgba(59, 130, 246, 0.035);
+  stroke: #3b82f6;
+}
+
+#wireless-overlay .wl-badge {
+  font: 600 10px 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  fill: #0f172a;
+}
+
+#wireless-overlay .wl-pill {
+  fill: rgba(255, 255, 255, 0.92);
+  stroke: #cbd5e1;
+  stroke-width: 1;
+}
+
+body.k-dark #wireless-overlay .wl-pill {
+  fill: rgba(16, 26, 44, 0.94);
+  stroke: #334155;
+}
+
+body.k-dark #wireless-overlay .wl-badge {
+  fill: #e2e8f0;
+}

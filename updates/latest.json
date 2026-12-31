@@ -1,11 +1,11 @@
 {
-  "version": "1.0.1",
-  "buildId": "1.0.1+20270101-0128",
-  "builtAt": "2026-12-31T17:29:15.944Z",
-  "fileName": "EVE-NG Desktop Setup 1.0.1.exe",
-  "size": 97490687,
-  "sha512": "275551763bc79ecc6e2fdd0f10058f941432368575c1226bf922d9874fbefe57a0a8acc2be1ca2370b45886b2b8f37987fa13714c42012f768b4930d1379262c",
-  "notes": "v1.0.0 后续界面修正与审核复核版。\n\n- 实验库默认进入 EVE 根目录 `/`，不再默认进入 `/EVE-NG_Lab_Desktop`；首页默认目录标签相应改为「默认目录」。\n- 侧边栏配色跟随四套主题（极简白 / 深空黑 / 海盐 / 暖砂），由 `--side-*` 主题变量统一控制，不再固定深色。\n- 关于与更新中心去掉自定义关闭按钮，只保留 Element Plus 对话框自带的单一关闭按钮，消除重叠的双重「×」。\n- 移除登录页底部冗余的「非官方项目 · CC BY-NC-SA 4.0 · 不隶属 EVE-NG 官方」文案（许可与署名已在关于面板及许可文件中完整呈现）。\n- 复核审核报告 20 项修复，新增 `scripts/smoke-ui-polish.mjs` 只读界面回归。",
+  "version": "1.1.0",
+  "buildId": "1.1.0+20270101-0228",
+  "builtAt": "2026-12-31T18:29:12.792Z",
+  "fileName": "EVE-NG Desktop Setup 1.1.0.exe",
+  "size": 98042365,
+  "sha512": "5d485478e2964c33afc332fd7f2318a376baf1c223038be9253c1198bcc6fbf83b1eb9a727d5e02ba1d992d7dc8cf24dc8dcb570d3939ec6000403f3a5b1ee78",
+  "notes": "新增图形控制台、线缆流量方向、无线覆盖与认证超时自动续期，并集中精简界面文案。\n\n**新增**\n\n- **VNC / RDP 内嵌控制台**：VNC 通过本机 `127.0.0.1` WebSocket ↔ RFB TCP 透传 + noVNC 接入；RDP 通过 EVE 7.4 `mode=guac` 票据 + Guacamole 客户端接入，均支持底栏多标签与独立窗口（实现参考 EVE-NG Lab Exam，作者 Caigou，CC BY-NC-SA 4.0）。\n- **线缆流量方向**：画布工具栏「流量」旁听 EVE Pro `/traffic-ws`，结合过滤规则颜色在线缆上叠加带方向流光与移动光点；共享网络链路按无方向呼吸显示，线缆自身颜色仍取 EVE `/topology`。\n- **无线覆盖可视化**：画布工具栏「无线」按路径损耗模型绘制运行中 AP 的三环覆盖与 STA 信号（RSSI / 区域），只读展示，不改写实验连线。\n- **认证超时自动续期**：EVE `90001` / `401` 会话自然超时且已保存密码时自动重登并重试；`412` / `90014`（被其他终端顶掉或密码错误）不自动重登，中文化提示。\n\n**优化与修复**\n\n- 底栏控制台改为四边留白的悬浮卡片，连接未输出前显示「正在连接…」，减少空洞与突兀感。\n- 抓包弹窗支持拖动，移除「改用 EVE 内置抓包（RDP）」兜底按钮及其主进程实现。\n- 全项目文案清理：精简显示过滤 / BPF 占位、确认框、流程说明与冗余提示；报文详情协议树统一左对齐。\n- 强化开源发版卫生：`.gitignore` 排除缓存、pcap、实验文件与凭据；`npm run release` 增加 Git 跟踪文件与打包规则预检，拒绝携带缓存或凭据发版。",
   "keyId": "narakueric-2027-01",
-  "signature": "ULjBoSd99t8xjsAa1bcPUUYrYvOImvVOUNGgf8UJ+//TZDSIFTJjEMl0Gqrp6eIZcOL8G6+LMXk+Tn4zjZE/Cw=="
+  "signature": "XnHDKu2qKNndLuOSHPd6zaOIkdUQnQmQm6h4E9DrJ6I56ibuoZPX5LmnrWOGW/jhhLa5yiYlKHFXpo6BrxXUDA=="
 }

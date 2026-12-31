@@ -1,14 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   ApiResult,
   CaptureAgentSession,
   CaptureAgentStartPayload,
-  CaptureStartInfo,
-  CaptureStartPayload,
   ConsoleMode,
   ConsoleOpenResult,
   ConsoleTarget,
@@ -23,7 +20,10 @@ import type {
 import { EveClient } from './eve-client'
 import { loadProfile, saveProfile, updateStoredConsoleMode } from './store'
 import { ConsoleManager } from './telnet'
+import { VncBridgeManager } from './vnc-bridge'
+import { consoleConnectKindOf, resolveConsoleEndpoint } from '@shared/console'
 import { CaptureStreamManager } from './capture-stream'
+import { TrafficManager } from './traffic'
 import {
   checkUpdate,
   currentAppVersion,
@@ -46,6 +46,9 @@ import {
 const eve = new EveClient()
 let mainWindow: BrowserWindow | null = null
 const consoles = new ConsoleManager()
+const vncBridges = new VncBridgeManager()
+const sessionBridges = new Map<string, string>()
+const traffic = new TrafficManager()
 const captureStreams = new CaptureStreamManager(eve)
 
 // 独立窗口控制台：单个无边框窗口 + 多标签（之后打开的独立控制台都会加入这个窗口）
@@ -159,82 +162,6 @@ function openDetachedConsole(target: ConsoleTarget): ApiResult<boolean> {
   return { ok: true, data: true }
 }
 
-function safeFileName(input: string): string {
-  return (
-    String(input ?? '')
-      .replace(/[^\w.-]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40) || 'capture'
-  )
-}
-
-const CAPTURE_DRY = process.env.EVE_DESKTOP_CAPTURE_DRY === '1'
-
-async function handleCaptureStart(payload: CaptureStartPayload): Promise<ApiResult<CaptureStartInfo>> {
-  const path = String(payload?.path ?? '')
-  const nodeId = Number(payload?.nodeId)
-  const ifaceId = Number(payload?.ifaceId)
-  if (!path || !Number.isFinite(nodeId) || !Number.isFinite(ifaceId)) {
-    return { ok: false, error: { kind: 'fail', message: '抓包参数无效' } }
-  }
-  const started = await eve.startCapture(path, nodeId, ifaceId)
-  if (!started.ok) return { ok: false, error: started.error }
-  const rdp = await eve.downloadCaptureRdp(started.data.url)
-  if (!rdp.ok) return { ok: false, error: rdp.error }
-
-  const dir = join(app.getPath('temp'), 'eve-ng-desktop-captures')
-  mkdirSync(dir, { recursive: true })
-  const file = join(
-    dir,
-    `${safeFileName(payload.nodeName)}_${safeFileName(payload.ifaceName)}_${started.data.port}.rdp`
-  )
-  writeFileSync(file, rdp.data, 'utf8')
-
-  let opened = false
-  let message = '抓包已启动'
-  if (CAPTURE_DRY) {
-    message = '抓包已启动（演练模式，未拉起系统 RDP 客户端）'
-  } else if (process.platform === 'win32') {
-    try {
-      const child = spawn('mstsc.exe', [file], { detached: true, stdio: 'ignore' })
-      child.unref()
-      opened = true
-      message = '抓包已启动，抓包窗口（Wireshark）将通过系统远程桌面打开'
-    } catch {
-      message = `抓包已启动，但无法自动打开窗口，请手动打开 ${file}`
-    }
-  } else {
-    const err = await shell.openPath(file)
-    if (err) {
-      message = `抓包已启动，请手动打开 RDP 文件：${file}`
-    } else {
-      opened = true
-      message = '抓包已启动，已交给系统打开抓包窗口'
-    }
-  }
-
-  // .rdp 由本应用生成并含临时会话信息，系统客户端读取后延迟清理
-  const timer = setTimeout(() => {
-    try {
-      unlinkSync(file)
-    } catch {
-      /* 文件可能已被系统客户端或用户移动 */
-    }
-  }, 180000)
-  timer.unref?.()
-
-  return {
-    ok: true,
-    data: {
-      port: started.data.port,
-      url: started.data.url,
-      rdpPath: file,
-      opened,
-      message
-    }
-  }
-}
-
 function registerIpc(): void {
   ipcMain.handle('app:info', () => ({
     name: 'EVE-NG Desktop',
@@ -316,6 +243,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('auth:logout', async () => {
+    traffic.stop()
     await eve.logout()
   })
 
@@ -433,7 +361,16 @@ function registerIpc(): void {
       }
     }
   )
-  ipcMain.handle('eve:capture-start', (_event, payload: CaptureStartPayload) => handleCaptureStart(payload))
+
+  ipcMain.handle('traffic:start', (event) => {
+    traffic.start(eve, event.sender)
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('traffic:stop', () => {
+    traffic.stop()
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('traffic:filters', (_event, labPath: string) => eve.getLabFilters(String(labPath ?? '')))
 
   ipcMain.handle('capture:agent-health', () => eve.captureAgentHealth())
   ipcMain.handle(
@@ -511,15 +448,40 @@ function registerIpc(): void {
       if (!target || typeof target.url !== 'string') {
         return { ok: false, error: { kind: 'fail', message: '控制台参数无效' } }
       }
+      const kind = target.kind || consoleConnectKindOf(target.consoleType, target.url)
+      if (kind === 'vnc') {
+        const ep = resolveConsoleEndpoint(
+          target.url,
+          target.eveHost || eve.getServerHost(),
+          target.nodeId,
+          'vnc'
+        )
+        const bridge = await vncBridges.open(ep.host, ep.port)
+        if (!bridge.ok) return { ok: false, error: { kind: 'fail', message: bridge.error } }
+        const sessionId = randomUUID()
+        sessionBridges.set(sessionId, bridge.id)
+        return { ok: true, data: { sessionId, transport: 'vnc', connectUrl: bridge.url } }
+      }
+      if (kind === 'rdp') {
+        if (typeof target.path !== 'string' || !target.path) {
+          return { ok: false, error: { kind: 'fail', message: '缺少实验路径，无法申请 RDP 控制台票据' } }
+        }
+        const ticket = await eve.getConsoleTicket(target.path, target.nodeId, 'guac')
+        if (!ticket.ok) return { ok: false, error: ticket.error }
+        let wsUrl = ''
+        try {
+          wsUrl = eve.consoleWebSocketUrl(ticket.data.ticket, ticket.data.sat)
+        } catch (err) {
+          return {
+            ok: false,
+            error: { kind: 'fail', message: err instanceof Error ? err.message : '无法构造 RDP 控制台地址' }
+          }
+        }
+        return { ok: true, data: { sessionId: randomUUID(), transport: 'rdp', connectUrl: wsUrl } }
+      }
       if (eve.getConsoleMode() === 'h5-only') {
         if (typeof target.path !== 'string' || !target.path) {
           return { ok: false, error: { kind: 'fail', message: '缺少实验路径，无法申请 H5 控制台票据' } }
-        }
-        if (/^(?:https?:\/\/)?\/(?:rdp|vnc|spice)\//i.test(target.url) || /^(rdp|vnc|spice)/i.test(target.url)) {
-          return {
-            ok: false,
-            error: { kind: 'fail', message: '仅 H5 终端模式暂只支持 Telnet 节点，该节点为图形控制台' }
-          }
         }
         const ticket = await eve.getConsoleTicket(target.path, target.nodeId)
         if (!ticket.ok) return { ok: false, error: ticket.error }
@@ -598,7 +560,13 @@ function registerIpc(): void {
     consoles.write(String(sessionId ?? ''), data, event.sender)
   })
   ipcMain.on('console:close', (event, sessionId: string) => {
-    consoles.close(String(sessionId ?? ''), event.sender)
+    const id = String(sessionId ?? '')
+    consoles.close(id, event.sender)
+    const bridgeId = sessionBridges.get(id)
+    if (bridgeId) {
+      vncBridges.close(bridgeId)
+      sessionBridges.delete(id)
+    }
   })
 
   ipcMain.on('window:minimize', (event) => {
@@ -684,6 +652,9 @@ if (!gotLock) {
 
   app.on('window-all-closed', () => {
     consoles.disposeAll()
+    vncBridges.closeAll()
+    sessionBridges.clear()
+    traffic.stop()
     if (process.platform !== 'darwin') app.quit()
   })
 }

@@ -70,3 +70,18 @@
 | P-04 | 侧边栏固定深色，未随极简白 / 海盐 / 暖砂等浅色主题变化 | `styles/main.scss`、`AppSidebar.vue` | 为四套主题补齐 `--side-*` 变量，侧栏背景、文字、图标、输入框、选中态与边框全部随主题切换 |
 
 验证：`scripts/smoke-ui-polish.mjs` 只读真机回归通过（单关闭按钮、根目录默认、登录页文案移除、四套主题侧栏配色全部生效）；5 文件 61 项单元测试与双 TypeScript 类型检查通过。
+
+## 八、v1.1.0 复核、界面修正与新功能
+
+| 编号 | 问题 / 需求 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-05 | 底栏控制台贴边深色整条、空终端只剩孤立光标，视觉突兀 | `ConsoleDock.vue`、`stores/consoles.ts` | 改为四边留白悬浮卡片（默认高度 248px）、圆角与柔和阴影；连接未输出可见字符时显示「正在连接…」 |
+| P-06 | 抓包弹窗不可移动；底部「改用 EVE 内置抓包（RDP）」不再需要 | `CaptureDialog.vue`、`main/index.ts`、`main/eve-client.ts`、`preload/index.ts`、`shared/types.ts` | 为 `el-dialog` 启用 `draggable`；完整移除 RDP 抓包兜底按钮与 IPC/API/文档 |
+| P-07 | 显示过滤 / BPF 占位、确认框、流程说明等文案冗长；协议树层名居中缩进 | 全渲染层文案、`PacketDetailPane.vue` | 逐项精简并删除冗余提示块；`.pdp-layer-head` 增加 `justify-content: flex-start` 使协议树统一左对齐 |
+| P-08 | EVE `90001` 英文认证超时信息直接暴露；会话过期需手动重登 | `shared/auth-message.ts`、`main/eve-client.ts`、`stores/session.ts`、`LoginView.vue` | 参考 EVE-NG Lab Exam：仅 90001/401 自动续期并重试一次，412/90014 不自动重登；中文化提示 |
+| N-01 | 需要支持 VNC / RDP 内嵌控制台 | `shared/console.ts`、`main/vnc-bridge.ts`、`renderer/src/lib/eve-guacamole-tunnel.ts`、`VncView.vue`、`GuacView.vue` | VNC 本地 WS↔RFB 透传 + noVNC；RDP EVE 7.4 `mode=guac` 票据 + Guacamole；底栏与独立窗口均支持 |
+| N-02 | 拓扑线缆显示包去往过程与颜色 | `main/traffic.ts`、`shared/traffic-map.ts`、`stores/traffic.ts`、`topology-kernel/bridge.js` | 旁听 `/traffic-ws` + `/filter`，按入接口判向，叠加带方向流光与移动光点；EVE 线缆颜色原样保留 |
+| N-03 | 无线仿真可行性 | `shared/wireless.ts`、`topology-kernel/bridge.js` | 实现只读 AP 三环覆盖与 STA RSSI 徽标；自动关联/链路质量干预会改写实验连线，未默认开启 |
+| S-01 | 开源发布不得携带账号密码与实验缓存 | `.gitignore`、`scripts/release.mjs` | 扩展忽略规则；`npm run release` 增加 Git 跟踪文件与打包白名单预检 |
+
+验证：7 个测试文件 68 项单元测试、双 TypeScript 类型检查、`scripts/smoke-v5.mjs`、`scripts/smoke-ui-polish.mjs`、`scripts/smoke-vnc.mjs`（本地 mock RFB 握手）与 `scripts/smoke-update.mjs` 全部通过。

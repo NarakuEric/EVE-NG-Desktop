@@ -68,6 +68,39 @@ if (exact) {
   process.exit(1)
 }
 
+/** 开源发版卫生检查：禁止把本地凭据、实验缓存、抓包与测试日志纳入 Git / 安装包 */
+function checkRepoHygiene() {
+  let tracked = ''
+  try {
+    tracked = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).stdout || ''
+  } catch {
+    return
+  }
+  const banned = [
+    /(^|\/)(logs|cache|\.cache|userData|secrets|logical-topology|topology-cache)\//i,
+    /\.(pcap|pcapng|rdp|vnc|unl|unl\.lock|pem|key)$/i,
+    /(^|\/)(profile\.json|token\.txt|github-token\.txt)$/i
+  ]
+  const offenders = tracked
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .filter((file) => banned.some((re) => re.test(file)))
+  if (offenders.length) {
+    console.error('[release] 发现被跟踪的缓存/凭据文件，拒绝发版：\n' + offenders.slice(0, 30).join('\n'))
+    process.exit(1)
+  }
+  // 安装包只允许打包 out/**/*、package.json 与白名单 extraResources
+  const files = (pkg.build && pkg.build.files) || []
+  const unsafe = files.filter((f) => /(logs|cache|userData|secrets|\*\*\/\*)/i.test(f) && f !== 'out/**/*')
+  if (unsafe.length) {
+    console.error(`[release] build.files 含不安全打包规则：${unsafe.join(', ')}`)
+    process.exit(1)
+  }
+  console.log('[release] 仓库卫生检查通过：无凭据、实验缓存、pcap 或测试日志入库')
+}
+
+checkRepoHygiene()
+
 const version = pkg.version
 const exeName = `EVE-NG Desktop Setup ${version}.exe`
 const buildId = process.env.EVE_DESKTOP_BUILD_ID || getBuildMeta().buildId

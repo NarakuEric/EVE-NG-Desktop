@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { ConsoleMode, EveStatusData, EveUser, LoginPayload, ProfileRecord } from '@shared/types'
+import { friendlyAuthMessage } from '@shared/auth-message'
 
 interface SessionState {
   ready: boolean
@@ -82,7 +83,7 @@ export const useSessionStore = defineStore('session', {
       this.loggedIn = false
       this.user = null
       this.status = {}
-      this.authNotice = message || '会话已失效，请重新登录'
+      this.authNotice = friendlyAuthMessage(message)
     },
 
     async refreshStatus(): Promise<void> {

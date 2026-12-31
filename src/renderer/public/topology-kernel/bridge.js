@@ -324,6 +324,10 @@
         return
       }
       statusEl.textContent = '正在准备…'
+      var prevOverlay = document.getElementById('traffic-overlay')
+      if (prevOverlay) prevOverlay.remove()
+      var prevWireless = document.getElementById('wireless-overlay')
+      if (prevWireless) prevWireless.remove()
       waitForStatus(15000)
         .then(function () {
           if (token !== loadToken) return
@@ -364,6 +368,152 @@
     return queue
   }
 
+  var SVG_NS = 'http://www.w3.org/2000/svg'
+
+  /** 按 EVE 流量洞察命中在原生线缆上叠加带方向的流光与移动光点 */
+  function applyTraffic(data) {
+    var world = document.getElementById('world')
+    if (!world) return
+    var old = document.getElementById('traffic-overlay')
+    if (old) old.remove()
+    var flows = data.enabled && Array.isArray(data.flows) ? data.flows : []
+    if (!flows.length || typeof connectionGraph !== 'function') return
+    var edges = connectionGraph(
+      typeof nodes !== 'undefined' ? nodes : [],
+      typeof nets !== 'undefined' ? nets : []
+    ).edges
+    var connectors = Array.prototype.slice.call(world.querySelectorAll('svg.jtk-connector'))
+    var svg = document.createElementNS(SVG_NS, 'svg')
+    svg.setAttribute('id', 'traffic-overlay')
+    var drawn = 0
+
+    for (var fi = 0; fi < flows.length; fi++) {
+      var flow = flows[fi]
+      var color = /^#[0-9a-f]{3,8}$/i.test(flow.color || '') ? flow.color : '#38bdf8'
+      var ingressId = Number(flow.ingressNodeId)
+      var ingressIface = String(flow.ingressIface || flow.ingressLabel || '')
+      var egressId = Number(flow.egressNodeId)
+      var egressIface = String(flow.egressIface || flow.egressLabel || '')
+      var reverse = false
+      var edgeIndex = -1
+
+      for (var ei = 0; ei < edges.length; ei++) {
+        var edge = edges[ei]
+        var aId = Number(edge.a && edge.a.id)
+        var bId = Number(edge.b && edge.b.id)
+        var aName = String((edge.pa && edge.pa.name) || '')
+        var bName = String((edge.pb && edge.pb.name) || '')
+        var hitA = aId === ingressId && (!ingressIface || aName === ingressIface)
+        var hitB = bId === ingressId && (!ingressIface || bName === ingressIface)
+        if (!hitA && !hitB) continue
+        if (egressId > 0) {
+          var outA = aId === egressId && (!egressIface || aName === egressIface)
+          var outB = bId === egressId && (!egressIface || bName === egressIface)
+          if (!outA && !outB) continue
+        }
+        edgeIndex = ei
+        reverse = hitA
+        break
+      }
+      if (edgeIndex < 0 || !connectors[edgeIndex]) continue
+      var srcPath = connectors[edgeIndex].querySelector('path')
+      if (!srcPath) continue
+      var d = srcPath.getAttribute('d')
+      if (!d) continue
+
+      var line = document.createElementNS(SVG_NS, 'path')
+      line.setAttribute('d', d)
+      line.setAttribute('class', 'tf-line' + (egressId > 0 ? (reverse ? ' rev' : '') : ' undir'))
+      line.setAttribute('stroke', color)
+      svg.appendChild(line)
+
+      if (egressId > 0) {
+        var pid = 'tf-path-' + fi
+        line.setAttribute('id', pid)
+        for (var dIdx = 0; dIdx < 2; dIdx++) {
+          var dot = document.createElementNS(SVG_NS, 'circle')
+          dot.setAttribute('r', '3.6')
+          dot.setAttribute('fill', color)
+          dot.setAttribute('class', 'tf-dot')
+          dot.setAttribute('style', 'color:' + color)
+          var motion = document.createElementNS(SVG_NS, 'animateMotion')
+          motion.setAttribute('dur', '1.6s')
+          motion.setAttribute('begin', dIdx ? '-0.8s' : '0s')
+          motion.setAttribute('repeatCount', 'indefinite')
+          motion.setAttribute('calcMode', 'linear')
+          if (reverse) {
+            motion.setAttribute('keyPoints', '1;0')
+            motion.setAttribute('keyTimes', '0;1')
+          }
+          var mpath = document.createElementNS(SVG_NS, 'mpath')
+          mpath.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + pid)
+          mpath.setAttribute('href', '#' + pid)
+          motion.appendChild(mpath)
+          dot.appendChild(motion)
+          svg.appendChild(dot)
+        }
+      }
+      drawn++
+    }
+
+    if (drawn) world.appendChild(svg)
+  }
+
+  /** 在画布上叠加 AP 覆盖环与终端信号徽标（只读，不改动 EVE 实验） */
+  function applyWireless(data) {
+    var world = document.getElementById('world')
+    if (!world) return
+    var old = document.getElementById('wireless-overlay')
+    if (old) old.remove()
+    if (!data.enabled) return
+    var coverages = Array.isArray(data.coverages) ? data.coverages : []
+    var signals = Array.isArray(data.signals) ? data.signals : []
+    if (!coverages.length && !signals.length) return
+    var svg = document.createElementNS(SVG_NS, 'svg')
+    svg.setAttribute('id', 'wireless-overlay')
+
+    for (var ci = 0; ci < coverages.length; ci++) {
+      var c = coverages[ci]
+      var rings = [
+        ['wl-outer', Number(c.outer) || 0],
+        ['wl-mid', Number(c.mid) || 0],
+        ['wl-core', Number(c.core) || 0]
+      ]
+      for (var ri = 0; ri < rings.length; ri++) {
+        var circle = document.createElementNS(SVG_NS, 'circle')
+        circle.setAttribute('cx', String(c.x))
+        circle.setAttribute('cy', String(c.y))
+        circle.setAttribute('r', String(rings[ri][1]))
+        circle.setAttribute('class', 'wl-ring ' + rings[ri][0])
+        svg.appendChild(circle)
+      }
+    }
+
+    for (var si = 0; si < signals.length; si++) {
+      var s = signals[si]
+      var box = world.querySelector('.topology-node[data-node-id="' + s.staId + '"]')
+      if (!box) continue
+      var left = parseFloat(box.style.left) || 0
+      var top = parseFloat(box.style.top) || 0
+      var text = s.rssi + ' dBm · ' + s.zone.toUpperCase()
+      var rect = document.createElementNS(SVG_NS, 'rect')
+      rect.setAttribute('x', String(left + 8))
+      rect.setAttribute('y', String(top + 74))
+      rect.setAttribute('width', String(Math.max(76, text.length * 6.4 + 12)))
+      rect.setAttribute('height', '17')
+      rect.setAttribute('rx', '5')
+      rect.setAttribute('class', 'wl-pill')
+      var label = document.createElementNS(SVG_NS, 'text')
+      label.setAttribute('x', String(left + 14))
+      label.setAttribute('y', String(top + 86))
+      label.setAttribute('class', 'wl-badge')
+      label.textContent = text
+      svg.appendChild(rect)
+      svg.appendChild(label)
+    }
+    world.appendChild(svg)
+  }
+
   window.addEventListener('message', function (event) {
     var data = event.data
     if (!data || data.source !== 'eve-shell' || typeof data.type !== 'string') return
@@ -393,6 +543,10 @@
       setLayoutEdit(data.enabled)
     } else if (data.type === 'theme') {
       applyTheme(data)
+    } else if (data.type === 'traffic') {
+      applyTraffic(data)
+    } else if (data.type === 'wireless') {
+      applyWireless(data)
     }
   })
 

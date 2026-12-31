@@ -5,13 +5,29 @@ dist/
 .vite/
 *.tsbuildinfo
 
-# 本地测试产物（截图、临时日志）
+# 本地测试产物（截图、临时日志、抓包文件）
 logs/
 *.log
 smoke-*.png
+*.pcap
+*.pcapng
+*.rdp
+*.vnc
+
+# 实验与拓扑缓存（含 lab 名称、节点与连线信息）
+*.unl
+*.unl.lock
+userData/
+cache/
+.cache/
+logical-topology/
+topology-cache/
 
 # 凭据与签名材料绝不进仓库
 *.pem
 *.key
 secrets/
 profile.json
+token.txt
+github-token.txt
+*.local.json
