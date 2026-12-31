@@ -154,7 +154,6 @@ async function submit(): Promise<void> {
         </li>
       </ul>
 
-      <div class="hero-foot">非官方项目 · CC BY-NC-SA 4.0 · 不隶属 EVE-NG 官方</div>
     </section>
 
     <section class="panel">
@@ -395,14 +394,6 @@ h1 {
   place-items: center;
   color: #7dd3fc;
   background: rgba(59, 130, 246, 0.16);
-}
-
-.hero-foot {
-  position: relative;
-  margin-top: 22px;
-  font-size: 11px;
-  letter-spacing: 0.4px;
-  color: #61799a;
 }
 
 .panel {

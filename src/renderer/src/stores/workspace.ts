@@ -7,7 +7,6 @@ import type {
   NodeAction
 } from '@shared/types'
 import { ApiFailure, errorMessage, unwrap } from '@/api'
-import { useSessionStore } from '@/stores/session'
 import { configKeyOf } from '@shared/normalize'
 
 const POLL_INTERVAL = 3000
@@ -73,7 +72,7 @@ export function parentPath(path: string): string {
 
 export const useWorkspaceStore = defineStore('workspace', {
   state: (): WorkspaceState => ({
-    homeFolder: '/EVE-NG_Lab_Desktop',
+    homeFolder: '/',
     folderPath: '/',
     folders: [],
     labs: [],
@@ -116,20 +115,9 @@ export const useWorkspaceStore = defineStore('workspace', {
   },
   actions: {
     async initWorkspace(): Promise<void> {
-      const session = useSessionStore()
-      // EVE 的 /auth.folder 记录的是账号「上次停留的目录」，并不固定；
-      // 桌面端默认进入约定的 /EVE-NG_Lab_Desktop，不存在时再退回用户目录与根目录。
-      const preferred = '/EVE-NG_Lab_Desktop'
-      const userFolder = cleanPath(session.user?.folder || '/')
-      const candidates = Array.from(new Set([preferred, userFolder, '/']))
-      for (const candidate of candidates) {
-        const ok = await this.openFolder(candidate)
-        if (ok) {
-          this.homeFolder = candidate
-          return
-        }
-        if (!session.loggedIn) return
-      }
+      // 目录默认从 EVE 根目录开始；用户可在侧边栏自行进入任意文件夹
+      this.homeFolder = '/'
+      await this.openFolder('/')
     },
 
     async openFolder(path: string): Promise<boolean> {
@@ -413,7 +401,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       folderSeq += 1
       labSeq += 1
       this.$patch({
-        homeFolder: '/EVE-NG_Lab_Desktop',
+        homeFolder: '/',
         folderPath: '/',
         folders: [],
         labs: [],

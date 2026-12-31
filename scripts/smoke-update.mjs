@@ -46,7 +46,7 @@ try {
     if (url.pathname === `/repos/NarakuEric/EVE-NG-Desktop/releases/latest`) {
       return send(200, {
         tag_name: `v${manifest.version}`,
-        html_url: 'https://github.com/NarakuEric/EVE-NG-Desktop/releases/tag/v1.0.0',
+        html_url: `https://github.com/NarakuEric/EVE-NG-Desktop/releases/tag/v${manifest.version}`,
         published_at: '2027-01-01T00:00:00Z',
         body: manifest.notes,
         assets: [
@@ -143,7 +143,7 @@ try {
   const aboutText = (await page.locator('.about-dialog').innerText()).replace(/\s+/g, ' ')
   log('关于面板：', aboutText.slice(0, 220))
   assert(aboutText.includes('关于 EVE-NG Desktop'), '关于面板标题不正确')
-  assert(aboutText.includes('v1.0.0'), '关于面板未显示版本号 v1.0.0')
+  assert(aboutText.includes(`v${manifest.version}`), `关于面板未显示版本号 v${manifest.version}`)
   assert(aboutText.includes('NarakuEric/EVE-NG-Desktop'), '关于面板未显示官方仓库')
   assert(aboutText.includes('CC BY-NC-SA 4.0'), '关于面板未显示许可协议')
   assert(aboutText.includes('EVE-NG Lab Exam'), '关于面板未显示致谢与借鉴')

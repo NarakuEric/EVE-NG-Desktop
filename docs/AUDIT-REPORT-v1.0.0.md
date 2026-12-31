@@ -57,3 +57,16 @@
 - `npm run release`：成功构建 `dist/EVE-NG Desktop Setup 1.0.0.exe`（NSIS，约 93 MB）与签名后的 `updates/latest.json`。
 - 真机界面回归（临时实验，结束后已清理）：拓扑与要素、锁定与接口配色、拖动写回、多标签控制台、应用内抓包、关于与更新中心（含模拟更高版本展示、签名校验与错误状态）。
 - 仓库发布：`NarakuEric/EVE-NG-Desktop` 推送源码并创建 `v1.0.0` Release，资产 `EVE-NG.Desktop.Setup.1.0.0.exe` 与 `latest.json` 回读校验通过。
+
+## 七、v1.0.0 后续复核与界面修正
+
+对上表 20 项逐项复查（CSS 变量与原生控件静态扫描、`npm run typecheck`、`npm test` 5 文件 61 项通过），均确认已修复，无遗留阻断项。随后根据用户实机反馈再修正 4 处界面问题：
+
+| 编号 | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| P-01 | 实验库默认进入 `/EVE-NG_Lab_Desktop` 且为空，用户期望从根目录开始 | `src/renderer/src/stores/workspace.ts`、`DashboardHome.vue` | `homeFolder` 与 `initWorkspace()` 默认打开 `/`；首页标签改为「默认目录」 |
+| P-02 | 关于 / 更新中心在自定义 `#header` 中又放了一个关闭按钮，与 Element Plus 默认 `headerbtn` 重叠成两个「×」 | `AboutDialog.vue`、`UpdateCenterDialog.vue` | 移除自定义关闭按钮，仅保留 Element Plus 单一关闭按钮并留出右侧安全间距 |
+| P-03 | 登录页底部「非官方项目 · CC BY-NC-SA 4.0 · 不隶属 EVE-NG 官方」冗余 | `LoginView.vue` | 删除 `.hero-foot` 文案与样式 |
+| P-04 | 侧边栏固定深色，未随极简白 / 海盐 / 暖砂等浅色主题变化 | `styles/main.scss`、`AppSidebar.vue` | 为四套主题补齐 `--side-*` 变量，侧栏背景、文字、图标、输入框、选中态与边框全部随主题切换 |
+
+验证：`scripts/smoke-ui-polish.mjs` 只读真机回归通过（单关闭按钮、根目录默认、登录页文案移除、四套主题侧栏配色全部生效）；5 文件 61 项单元测试与双 TypeScript 类型检查通过。

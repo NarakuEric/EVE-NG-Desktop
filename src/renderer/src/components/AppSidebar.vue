@@ -64,124 +64,124 @@ function refresh(): void {
 <template>
   <aside class="sidebar" :class="{ collapsed: ui.sidebarCollapsed }">
     <div class="sb-inner">
-    <div class="sb-brand">
-      <span class="mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
-          <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" />
-          <circle cx="16" cy="10.5" r="2.4" fill="currentColor" />
-          <circle cx="10.2" cy="21" r="2.4" fill="currentColor" />
-          <circle cx="21.8" cy="21" r="2.4" fill="currentColor" />
-          <path d="M16 12.9 10.6 18.8M16 12.9l5.4 5.9M12.6 21h6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-        </svg>
-      </span>
-      <div class="brand-text">
-        <b>EVE-NG Desktop</b>
-        <span>实验桌面工作台</span>
-      </div>
-      <el-button class="sb-collapse" text circle title="收起侧边栏" aria-label="收起侧边栏" @click="ui.toggleSidebar()">
-        <el-icon><Fold /></el-icon>
-      </el-button>
-    </div>
-
-    <div class="sb-server">
-      <span class="pulse" aria-hidden="true"></span>
-      <div class="server-text">
-        <b class="ellipsis" :title="session.profile.url">{{ session.serverHost }}</b>
-        <span class="ellipsis">
-          {{ session.user?.role === 'admin' ? '管理员' : session.user?.role || '用户' }} · {{ session.displayName }}
+      <div class="sb-brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="16" cy="10.5" r="2.4" fill="currentColor" />
+            <circle cx="10.2" cy="21" r="2.4" fill="currentColor" />
+            <circle cx="21.8" cy="21" r="2.4" fill="currentColor" />
+            <path d="M16 12.9 10.6 18.8M16 12.9l5.4 5.9M12.6 21h6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
         </span>
-      </div>
-    </div>
-
-    <div class="sb-head">
-      <span class="title">实验库</span>
-      <el-button class="icon-btn" text circle title="刷新目录" :disabled="workspace.folderLoading" @click="refresh">
-        <el-icon :class="{ spinning: workspace.folderLoading }"><Refresh /></el-icon>
-      </el-button>
-    </div>
-
-    <div class="sb-path">
-      <el-button
-        v-if="workspace.folderPath !== '/'"
-        class="up-btn"
-        text
-        circle
-        :icon="ArrowLeft"
-        title="上一级"
-        @click="goUp"
-      />
-      <div class="crumbs">
-        <template v-for="(seg, index) in segments" :key="seg.path">
-          <span v-if="index > 0" class="sep">/</span>
-          <el-button
-            class="crumb"
-            :class="{ current: index === segments.length - 1 }"
-            text
-            :title="seg.path"
-            @click="openFolder(seg.path)"
-          >
-            {{ seg.label }}
-          </el-button>
-        </template>
-      </div>
-    </div>
-
-    <div class="sb-search">
-      <el-input v-model="search" size="small" placeholder="筛选文件夹与实验" :prefix-icon="Search" clearable />
-    </div>
-
-    <div class="sb-list">
-      <div
-        v-if="workspace.folderLoading && !workspace.folders.length && !workspace.labs.length"
-        class="sb-state"
-      >
-        <span class="loader" aria-hidden="true"></span>
-        正在读取目录…
-      </div>
-      <div v-else-if="workspace.folderError" class="sb-state error">
-        <p>{{ workspace.folderError }}</p>
-        <el-button class="retry" size="small" @click="refresh">重新加载</el-button>
-      </div>
-      <template v-else>
-        <div v-if="!filteredFolders.length && !filteredLabs.length" class="sb-state empty">
-          <p>{{ keyword ? '没有匹配的结果' : '此目录暂无内容' }}</p>
-          <small v-if="!keyword">实验可在 EVE 网页端创建后刷新</small>
+        <div class="brand-text">
+          <b>EVE-NG Desktop</b>
+          <span>实验桌面工作台</span>
         </div>
-        <template v-if="filteredFolders.length">
-          <div class="group-label">文件夹 · {{ filteredFolders.length }}</div>
-          <el-button
-            v-for="folder in filteredFolders"
-            :key="folder.path"
-            class="sb-item folder"
-            :title="folder.path"
-            @click="openFolder(folder.path)"
-          >
-            <el-icon><Folder /></el-icon>
-            <span class="name ellipsis">{{ folder.name }}</span>
-          </el-button>
-        </template>
-        <template v-if="filteredLabs.length">
-          <div class="group-label">实验 · {{ filteredLabs.length }}</div>
-          <el-button
-            v-for="lab in filteredLabs"
-            :key="lab.path"
-            class="sb-item lab"
-            :class="{ active: workspace.labPath === lab.path }"
-            :title="lab.path"
-            @click="openLab(lab.path)"
-          >
-            <el-icon><Monitor /></el-icon>
-            <span class="name ellipsis">{{ labTitle(lab.file) }}</span>
-            <span class="lab-ext">.unl</span>
-          </el-button>
-        </template>
-      </template>
-    </div>
+        <el-button class="sb-collapse" text circle title="收起侧边栏" aria-label="收起侧边栏" @click="ui.toggleSidebar()">
+          <el-icon><Fold /></el-icon>
+        </el-button>
+      </div>
 
-    <div class="sb-foot">
-      <span>实验与节点在 EVE 网页端创建</span>
-      <span class="ver">v{{ version }}</span>
-    </div>
+      <div class="sb-server">
+        <span class="pulse" aria-hidden="true"></span>
+        <div class="server-text">
+          <b class="ellipsis" :title="session.profile.url">{{ session.serverHost }}</b>
+          <span class="ellipsis">
+            {{ session.user?.role === 'admin' ? '管理员' : session.user?.role || '用户' }} · {{ session.displayName }}
+          </span>
+        </div>
+      </div>
+
+      <div class="sb-head">
+        <span class="title">实验库</span>
+        <el-button class="icon-btn" text circle title="刷新目录" :disabled="workspace.folderLoading" @click="refresh">
+          <el-icon :class="{ spinning: workspace.folderLoading }"><Refresh /></el-icon>
+        </el-button>
+      </div>
+
+      <div class="sb-path">
+        <el-button
+          v-if="workspace.folderPath !== '/'"
+          class="up-btn"
+          text
+          circle
+          :icon="ArrowLeft"
+          title="上一级"
+          @click="goUp"
+        />
+        <div class="crumbs">
+          <template v-for="(seg, index) in segments" :key="seg.path">
+            <span v-if="index > 0" class="sep">/</span>
+            <el-button
+              class="crumb"
+              :class="{ current: index === segments.length - 1 }"
+              text
+              :title="seg.path"
+              @click="openFolder(seg.path)"
+            >
+              {{ seg.label }}
+            </el-button>
+          </template>
+        </div>
+      </div>
+
+      <div class="sb-search">
+        <el-input v-model="search" size="small" placeholder="筛选文件夹与实验" :prefix-icon="Search" clearable />
+      </div>
+
+      <div class="sb-list">
+        <div
+          v-if="workspace.folderLoading && !workspace.folders.length && !workspace.labs.length"
+          class="sb-state"
+        >
+          <span class="loader" aria-hidden="true"></span>
+          正在读取目录…
+        </div>
+        <div v-else-if="workspace.folderError" class="sb-state error">
+          <p>{{ workspace.folderError }}</p>
+          <el-button class="retry" size="small" @click="refresh">重新加载</el-button>
+        </div>
+        <template v-else>
+          <div v-if="!filteredFolders.length && !filteredLabs.length" class="sb-state empty">
+            <p>{{ keyword ? '没有匹配的结果' : '此目录暂无内容' }}</p>
+            <small v-if="!keyword">实验可在 EVE 网页端创建后刷新</small>
+          </div>
+          <template v-if="filteredFolders.length">
+            <div class="group-label">文件夹 · {{ filteredFolders.length }}</div>
+            <el-button
+              v-for="folder in filteredFolders"
+              :key="folder.path"
+              class="sb-item folder"
+              :title="folder.path"
+              @click="openFolder(folder.path)"
+            >
+              <el-icon><Folder /></el-icon>
+              <span class="name ellipsis">{{ folder.name }}</span>
+            </el-button>
+          </template>
+          <template v-if="filteredLabs.length">
+            <div class="group-label">实验 · {{ filteredLabs.length }}</div>
+            <el-button
+              v-for="lab in filteredLabs"
+              :key="lab.path"
+              class="sb-item lab"
+              :class="{ active: workspace.labPath === lab.path }"
+              :title="lab.path"
+              @click="openLab(lab.path)"
+            >
+              <el-icon><Monitor /></el-icon>
+              <span class="name ellipsis">{{ labTitle(lab.file) }}</span>
+              <span class="lab-ext">.unl</span>
+            </el-button>
+          </template>
+        </template>
+      </div>
+
+      <div class="sb-foot">
+        <span>实验与节点在 EVE 网页端创建</span>
+        <span class="ver">v{{ version }}</span>
+      </div>
     </div>
   </aside>
 </template>
@@ -192,10 +192,16 @@ function refresh(): void {
   flex: none;
   height: 100%;
   overflow: hidden;
-  color: #c9d6e8;
+  color: var(--side-text);
+  background:
+    radial-gradient(420px 260px at 0% 0%, var(--side-glow), transparent 70%),
+    var(--side-bg);
+  border-right: 1px solid var(--side-border);
   transition:
     width 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.2s ease;
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
 
   &.collapsed {
     width: 0;
@@ -208,12 +214,6 @@ function refresh(): void {
     display: flex;
     flex-direction: column;
   }
-
-  
-  background:
-    radial-gradient(420px 260px at 0% 0%, var(--side-glow), transparent 70%),
-    var(--side-bg);
-  border-right: 1px solid rgba(148, 178, 214, 0.1);
 }
 
 .sb-brand {
@@ -234,7 +234,7 @@ function refresh(): void {
     border-radius: 8px !important;
     border: 1px solid transparent !important;
     background: transparent !important;
-    color: #8fa5c4 !important;
+    color: var(--side-text-2) !important;
     cursor: pointer;
     transition: all 0.15s ease;
 
@@ -243,9 +243,9 @@ function refresh(): void {
     }
 
     &:hover {
-      color: #e2ecf9 !important;
-      background: rgba(255, 255, 255, 0.08) !important;
-      border-color: rgba(148, 178, 214, 0.16) !important;
+      color: var(--side-hover-text) !important;
+      background: var(--side-hover-bg) !important;
+      border-color: var(--side-hover-border) !important;
     }
   }
 
@@ -255,9 +255,9 @@ function refresh(): void {
     width: 38px;
     height: 38px;
     border-radius: 11px;
-    color: #5eead4;
-    background: rgba(94, 234, 212, 0.1);
-    border: 1px solid rgba(94, 234, 212, 0.22);
+    color: var(--side-mark-color);
+    background: var(--side-mark-bg);
+    border: 1px solid var(--side-mark-border);
   }
 
   .brand-text {
@@ -268,13 +268,13 @@ function refresh(): void {
     b {
       font-size: 15px;
       font-weight: 600;
-      color: #ffffff;
+      color: var(--side-text-strong);
       letter-spacing: 0.2px;
     }
 
     span {
       font-size: 11.5px;
-      color: #7d94b4;
+      color: var(--side-text-2);
       letter-spacing: 0.6px;
     }
   }
@@ -287,16 +287,16 @@ function refresh(): void {
   align-items: center;
   gap: 10px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(148, 178, 214, 0.12);
+  background: var(--side-card-bg);
+  border: 1px solid var(--side-card-border);
 
   .pulse {
     width: 9px;
     height: 9px;
     flex: none;
     border-radius: 50%;
-    background: #34d399;
-    box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14);
+    background: var(--side-status);
+    box-shadow: 0 0 0 4px var(--side-status-ring);
   }
 
   .server-text {
@@ -308,12 +308,12 @@ function refresh(): void {
     b {
       font-size: 12.5px;
       font-weight: 600;
-      color: #e7f0fc;
+      color: var(--side-text-strong);
     }
 
     span {
       font-size: 11.5px;
-      color: #8198b8;
+      color: var(--side-text-2);
     }
   }
 }
@@ -327,7 +327,7 @@ function refresh(): void {
   .title {
     font-size: 11.5px;
     letter-spacing: 2px;
-    color: #7c93b3;
+    color: var(--side-text-3);
     font-weight: 600;
   }
 }
@@ -343,14 +343,14 @@ function refresh(): void {
   border-radius: 8px !important;
   border: 1px solid transparent !important;
   background: transparent !important;
-  color: #8fa5c4 !important;
+  color: var(--side-text-2) !important;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover:not(:disabled) {
-    color: #e2ecf9 !important;
-    background: rgba(255, 255, 255, 0.07) !important;
-    border-color: rgba(148, 178, 214, 0.14) !important;
+    color: var(--side-hover-text) !important;
+    background: var(--side-hover-bg) !important;
+    border-color: var(--side-hover-border) !important;
   }
 
   &:disabled {
@@ -385,14 +385,14 @@ function refresh(): void {
     display: grid;
     place-items: center;
     border-radius: 7px !important;
-    border: 1px solid rgba(148, 178, 214, 0.16) !important;
-    background: rgba(255, 255, 255, 0.04) !important;
-    color: #9fb3cf !important;
+    border: 1px solid var(--side-card-border) !important;
+    background: var(--side-card-bg) !important;
+    color: var(--side-text-2) !important;
     cursor: pointer;
 
     &:hover {
-      color: #fff !important;
-      background: rgba(255, 255, 255, 0.08) !important;
+      color: var(--side-hover-text) !important;
+      background: var(--side-hover-bg) !important;
     }
   }
 
@@ -405,12 +405,13 @@ function refresh(): void {
     overflow: hidden;
     white-space: nowrap;
     font-size: 12px;
-    color: #6f86a5;
+    color: var(--side-text-3);
   }
 
   .sep {
-    color: #4f6684;
+    color: var(--side-text-3);
     flex: none;
+    opacity: 0.7;
   }
 
   .crumb {
@@ -421,7 +422,7 @@ function refresh(): void {
     border-radius: 5px !important;
     background: transparent !important;
     padding: 2px 3px !important;
-    color: #8ea4c2 !important;
+    color: var(--side-text-2) !important;
     font-size: 12px !important;
     font-weight: 400 !important;
     cursor: pointer;
@@ -431,12 +432,12 @@ function refresh(): void {
     white-space: nowrap;
 
     &:hover {
-      color: #e2ecf9 !important;
-      background: rgba(255, 255, 255, 0.06) !important;
+      color: var(--side-hover-text) !important;
+      background: var(--side-hover-bg) !important;
     }
 
     &.current {
-      color: #dbe8f8 !important;
+      color: var(--side-text-strong) !important;
       font-weight: 600 !important;
     }
   }
@@ -446,28 +447,28 @@ function refresh(): void {
   padding: 0 14px 8px;
 
   :deep(.el-input__wrapper) {
-    background: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 0 0 1px rgba(148, 178, 214, 0.14) inset;
+    background: var(--side-input-bg);
+    box-shadow: 0 0 0 1px var(--side-input-border) inset;
     border-radius: 9px;
     height: 32px;
 
     &.is-focus {
-      box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.5) inset;
+      box-shadow: 0 0 0 1px var(--side-input-focus) inset;
     }
   }
 
   :deep(.el-input__inner) {
-    color: #e2ecf9;
+    color: var(--side-input-text);
     font-size: 12.5px;
 
     &::placeholder {
-      color: #6b82a3;
+      color: var(--side-input-placeholder);
     }
   }
 
   :deep(.el-input__prefix),
   :deep(.el-input__suffix) {
-    color: #7d94b4;
+    color: var(--side-text-3);
   }
 }
 
@@ -478,7 +479,7 @@ function refresh(): void {
   padding: 2px 10px 12px;
 
   &::-webkit-scrollbar-thumb {
-    background: rgba(148, 178, 214, 0.22);
+    background: var(--side-scroll-thumb);
   }
 }
 
@@ -486,7 +487,7 @@ function refresh(): void {
   padding: 12px 8px 6px;
   font-size: 11px;
   letter-spacing: 1.2px;
-  color: #627b9c;
+  color: var(--side-text-3);
   font-weight: 600;
 }
 
@@ -502,7 +503,7 @@ function refresh(): void {
   border: 0 !important;
   border-radius: 9px !important;
   background: transparent !important;
-  color: #b9c9de !important;
+  color: var(--side-text) !important;
   font-size: 13px !important;
   font-weight: 400 !important;
   text-align: left;
@@ -517,7 +518,7 @@ function refresh(): void {
 
   .el-icon {
     font-size: 16px;
-    color: #7f97b8;
+    color: var(--side-icon);
     flex: none;
   }
 
@@ -529,39 +530,39 @@ function refresh(): void {
   .lab-ext {
     flex: none;
     font-size: 10.5px;
-    color: #5f7696;
+    color: var(--side-text-3);
     font-family: var(--font-mono);
   }
 
   &:hover {
-    background: rgba(255, 255, 255, 0.06) !important;
-    color: #f1f6ff !important;
+    background: var(--side-hover-bg) !important;
+    color: var(--side-hover-text) !important;
 
     .el-icon {
-      color: #a9c1e0;
+      color: var(--side-text-strong);
     }
   }
 
   &.folder .el-icon {
-    color: #e2b866;
+    color: var(--side-folder-icon);
   }
 
   &.lab .el-icon {
-    color: #7dd3fc;
+    color: var(--side-lab-icon);
   }
 
   &.active,
   &.active:hover {
-    background: linear-gradient(90deg, rgba(59, 108, 246, 0.26), rgba(59, 108, 246, 0.1)) !important;
-    color: #ffffff !important;
-    box-shadow: inset 2px 0 0 #5eead4;
+    background: var(--side-active-bg) !important;
+    color: var(--side-active-text) !important;
+    box-shadow: inset 2px 0 0 var(--side-accent);
 
     .el-icon {
-      color: #5eead4;
+      color: var(--side-accent);
     }
 
     .lab-ext {
-      color: #86a6d0;
+      color: var(--side-text-2);
     }
   }
 }
@@ -573,16 +574,16 @@ function refresh(): void {
   gap: 6px;
   padding: 28px 12px;
   font-size: 12.5px;
-  color: #8098b8;
+  color: var(--side-text-2);
   text-align: center;
 
   small {
     font-size: 11.5px;
-    color: #5f7696;
+    color: var(--side-text-3);
   }
 
   &.error p {
-    color: #fca5a5;
+    color: var(--side-error-text);
     line-height: 1.6;
     word-break: break-word;
   }
@@ -592,14 +593,14 @@ function refresh(): void {
     padding: 5px 12px !important;
     height: auto !important;
     border-radius: 8px !important;
-    border: 1px solid rgba(148, 178, 214, 0.22) !important;
-    background: rgba(255, 255, 255, 0.05) !important;
-    color: #dbe8f8 !important;
+    border: 1px solid var(--side-card-border) !important;
+    background: var(--side-card-bg) !important;
+    color: var(--side-text-strong) !important;
     font-size: 12px !important;
     cursor: pointer;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.1) !important;
+      background: var(--side-hover-bg) !important;
     }
   }
 }
@@ -608,8 +609,8 @@ function refresh(): void {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid rgba(148, 178, 214, 0.25);
-  border-top-color: #5eead4;
+  border: 2px solid var(--side-card-border);
+  border-top-color: var(--side-accent);
   animation: spin 0.8s linear infinite;
 }
 
@@ -618,9 +619,9 @@ function refresh(): void {
   justify-content: space-between;
   gap: 8px;
   padding: 12px 16px 14px;
-  border-top: 1px solid rgba(148, 178, 214, 0.1);
+  border-top: 1px solid var(--side-border);
   font-size: 11px;
-  color: #5e7696;
+  color: var(--side-text-3);
 
   .ver {
     font-family: var(--font-mono);

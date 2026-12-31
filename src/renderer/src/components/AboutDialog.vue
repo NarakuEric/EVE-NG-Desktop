@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Close, Link, Refresh, TopRight } from '@element-plus/icons-vue'
+import { Link, Refresh, TopRight } from '@element-plus/icons-vue'
 import { useUpdateStore } from '@/stores/update'
 import type { AuthorInfo, BuildMeta } from '@shared/types'
 
@@ -13,7 +13,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.0.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.0.1', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -57,7 +57,7 @@ function goUpdate(): void {
     class="about-dialog"
     :close-on-click-modal="true"
   >
-    <template #header="{ close }">
+    <template #header>
       <div class="about-head">
         <span class="about-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
@@ -72,7 +72,6 @@ function goUpdate(): void {
           <b>关于 EVE-NG Desktop</b>
           <span>非官方 EVE-NG 实验桌面工作台 · v{{ build.version }}</span>
         </div>
-        <el-button class="about-close" text circle :icon="Close" title="关闭" @click="close" />
       </div>
     </template>
 
@@ -162,7 +161,7 @@ function goUpdate(): void {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding-right: 4px;
+  padding-right: 28px;
 }
 
 .about-mark {
@@ -194,14 +193,6 @@ function goUpdate(): void {
     font-size: 11.5px;
     color: var(--text-3);
   }
-}
-
-.about-close {
-  flex: none;
-  width: 28px !important;
-  height: 28px !important;
-  margin: 0 !important;
-  padding: 0 !important;
 }
 
 .about-body {

@@ -3,7 +3,6 @@ import { computed, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import {
   CircleCheck,
-  Close,
   Download,
   FolderOpened,
   Link,
@@ -23,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.0.0', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.0.1', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -141,7 +140,7 @@ function openRepo(): void {
     class="update-dialog"
     :close-on-click-modal="false"
   >
-    <template #header="{ close }">
+    <template #header>
       <div class="uc-head">
         <span class="uc-head-icon" aria-hidden="true">
           <el-icon><Download /></el-icon>
@@ -150,7 +149,6 @@ function openRepo(): void {
           <b>更新中心</b>
           <span>从 GitHub Releases 检查官方 exe 安装包，并支持下载校验后静默升级</span>
         </div>
-        <el-button class="uc-close" text circle :icon="Close" title="关闭" @click="close" />
       </div>
     </template>
 
@@ -304,7 +302,7 @@ function openRepo(): void {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding-right: 4px;
+  padding-right: 28px;
 }
 
 .uc-head-icon {
@@ -340,14 +338,6 @@ function openRepo(): void {
     font-size: 11.5px;
     color: var(--text-3);
   }
-}
-
-.uc-close {
-  flex: none;
-  width: 28px !important;
-  height: 28px !important;
-  margin: 0 !important;
-  padding: 0 !important;
 }
 
 .uc-body {

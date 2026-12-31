@@ -80,7 +80,7 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
       <div class="home-folder">
         <span class="pulse" aria-hidden="true"></span>
         <div>
-          <small>默认实验目录</small>
+          <small>默认目录</small>
           <b class="mono ellipsis" :title="homeFolder">{{ homeFolder }}</b>
         </div>
       </div>
