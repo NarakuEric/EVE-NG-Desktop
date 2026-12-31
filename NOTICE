@@ -19,9 +19,9 @@ HTTP API 实现：浏览实验库、查看拓扑并把拖动后的节点/网络�
   IAC 剥离与输入净化、RDP/VNC 代理、Ed25519 签名清单与 GitHub Releases
   升级方案；界面、拓扑适配层与抓包模块以 Vue 3 + Element Plus 重新实现。
   具体说明见 THIRD-PARTY-NOTICES.md。
-- EVE-NG Pro助手（wamoyu，https://git.wamoyu.com/admin/eve-ng-assistant）
+- EVE-NG Pro助手（wamoyu，https://blog.wamoyu.com/3FIMJJaW）
   无线仿真、应用内抓包与线缆交互等设计参考；未复制其扩展代码或资源。
-- hbugs001：Emulatedlab 论坛（eml 论坛，https://www.emulatedlab.com/forum.php）、
+- hbugs001：Emulatedlab 论坛（https://www.emulatedlab.com/forum.php）、
   EVE-NG Pro 中国区代理，以及随包内置的 UNL-topology 工作台的作者；
   在测试环境与 EVE-NG Pro 7.4 接口验证中给予了帮助。
 - UNL-topology 工作台随包内置的内核、图标与 jsPlumb 构建见下方与

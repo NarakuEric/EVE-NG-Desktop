@@ -152,6 +152,7 @@ try {
   for (const credit of ['EVE-NG Lab Exam', 'Caigou / NarakuEric', 'wamoyu', 'Emulatedlab 论坛', 'UNL-topology', 'hbugs001']) {
     assert(aboutText.includes(credit), `关于面板未显示致谢项：${credit}`)
   }
+  assert(!aboutText.includes('eml 论坛'), '关于面板仍保留多余的（eml 论坛）表述')
   await page.screenshot({ path: join(outDir, '71-about-dialog.png') })
   await page.locator('.about-dialog .el-dialog__headerbtn').click()
   await page.waitForTimeout(300)

@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.4.3（2027-01-01）
+
+新增 BPF 在线帮助，并补齐致谢链接与文案细节。
+
+- **BPF 在线帮助**：报文捕获窗口 BPF 输入框旁新增「帮助」按钮，一键打开 libpcap 官方 `pcap-filter` 过滤语法手册。
+- **致谢可点击链接**：关于面板中「EVE-NG Pro助手」链接更新为 `https://blog.wamoyu.com/3FIMJJaW`，「Emulatedlab 论坛」保持 `https://www.emulatedlab.com/forum.php`；同步更新 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。
+- **文案清理**：删除致谢中多余的「（eml 论坛）」括号表述，统一 README 中「报文捕获」措辞。
+
 ## v1.4.2（2027-01-01）
 
 修正拖动节点时线缆流光与无线覆盖不跟随的问题，并修正致谢归属。

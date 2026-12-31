@@ -1,11 +1,11 @@
 {
-  "version": "1.4.2",
-  "buildId": "1.4.2+20270101-0640",
-  "builtAt": "2026-12-31T22:41:13.289Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.2.exe",
-  "size": 98046267,
-  "sha512": "7773928b740c6e58d3e1c4497a70f202b749ef6df72a1b5b5186c09d69bcdafd74decb47d204d79faf366abd55a06d8c15fe83934ab60d8114eba6655f9b29c2",
-  "notes": "修正拖动节点时线缆流光与无线覆盖不跟随的问题，并修正致谢归属。\n\n- **拖动跟随流光**：拖动节点或可见网络时，流光覆盖层按 jsPlumb 连接器新坐标实时同步路径与偏移，不重建 SVG，光点动画连续；无线覆盖环与信号徽标同步跟随，松开后按新距离重算 RSSI。\n- **致谢归属修正**：明确 Emulatedlab 论坛（eml 论坛）、EVE-NG Pro 中国区代理与随包内置的 UNL-topology 内核均出自 hbugs001；同步更新关于面板、README、LICENSE、NOTICE、THIRD-PARTY-NOTICES 与安装器文案。\n- **离线回归**：新增 `scripts/smoke-traffic-drag.mjs`，验证拖动时覆盖层几何同步与光点保留。",
+  "version": "1.4.3",
+  "buildId": "1.4.3+20270101-0711",
+  "builtAt": "2026-12-31T23:12:24.874Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.3.exe",
+  "size": 98046432,
+  "sha512": "3779bb2f19d18f60ccc873c9dc596b702e56b534c94fa4df784da533e053f51140ab37fbeed5e65dec24a2b6ffdbae81aec621d7963f9fdf3f9989548d61af4c",
+  "notes": "新增 BPF 在线帮助，并补齐致谢链接与文案细节。\n\n- **BPF 在线帮助**：报文捕获窗口 BPF 输入框旁新增「帮助」按钮，一键打开 libpcap 官方 `pcap-filter` 过滤语法手册。\n- **致谢可点击链接**：关于面板中「EVE-NG Pro助手」链接更新为 `https://blog.wamoyu.com/3FIMJJaW`，「Emulatedlab 论坛」保持 `https://www.emulatedlab.com/forum.php`；同步更新 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。\n- **文案清理**：删除致谢中多余的「（eml 论坛）」括号表述，统一 README 中「报文捕获」措辞。",
   "keyId": "narakueric-2027-01",
-  "signature": "jLJzp5RmT9OkA+6VjpN71LDYrhYu0IOPVpT0Tk2/Yl7/hdISIvStwfi6KKpNoC+jqUfX4Fdl6y0mDcF9hlpRBQ=="
+  "signature": "KKljcW8EwJfNZ26odPsUzDdn2IGEGEtlDTDKVFB5Xsvm5eEBQYQRA0BKrzLLH/gS0JkawvAHfhb68zm/UKS5AQ=="
 }

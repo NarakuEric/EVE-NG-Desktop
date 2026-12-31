@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Bottom, Close, Delete, Download, Minus, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Bottom, Close, Delete, Download, Minus, QuestionFilled, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useUiStore } from '@/stores/ui'
 import { useCapsuleStore } from '@/stores/capsule'
 import { useTrafficStore } from '@/stores/traffic'
+import { useUpdateStore } from '@/stores/update'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { errorMessage, unwrap } from '@/api'
 import {
@@ -61,6 +62,12 @@ const ui = useUiStore()
 const workspace = useWorkspaceStore()
 const capsule = useCapsuleStore()
 const traffic = useTrafficStore()
+const update = useUpdateStore()
+const bpfHelpUrl = 'https://www.tcpdump.org/manpages/pcap-filter.7.html'
+
+function openBpfHelp(): void {
+  void update.openExternal(bpfHelpUrl)
+}
 
 const visible = computed({
   get: () => (props.standalone ? true : ui.captureDialogVisible && !ui.captureMinimized),
@@ -873,6 +880,17 @@ const previewLabel = computed(() => {
           placeholder="BPF 过滤：icmp、tcp port 179"
           title="开始捕获前生效（tcpdump 语法）"
         />
+        <el-tooltip content="打开 BPF / libpcap 过滤语法在线帮助" placement="top">
+          <el-button
+            text
+            size="small"
+            class="capx-bpf-help"
+            :icon="QuestionFilled"
+            @click="openBpfHelp"
+          >
+            帮助
+          </el-button>
+        </el-tooltip>
 
         <el-button
           v-if="!capturing"

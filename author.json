@@ -6,5 +6,5 @@
   "homepageLabel": "GitHub 官方仓库",
   "license": "CC BY-NC-SA 4.0",
   "since": 2026,
-  "statement": "EVE-NG Desktop 与 EVE-NG Lab Exam 均由 Caigou / NarakuEric 开发，免费公开源码，采用 CC BY-NC-SA 4.0 许可（禁止商用）。会话续期、控制台代理与更新中心沿用了 Lab Exam 的部分实现；无线仿真、报文捕获与线缆交互参考了 wamoyu 的 EVE-NG Pro助手；Emulatedlab 论坛（eml 论坛）、EVE-NG Pro 中国区代理与随包内置的 UNL-topology 内核均出自 hbugs001，感谢其在测试环境和 API 验证中的帮助。唯一官方仓库为 NarakuEric/EVE-NG-Desktop；任何第三方 fork、二次分发或改名版本均须保留署名与许可声明、以相同许可共享，且不得声称为官方发布版。"
+  "statement": "EVE-NG Desktop 与 EVE-NG Lab Exam 均由 Caigou / NarakuEric 开发，免费公开源码，采用 CC BY-NC-SA 4.0 许可（禁止商用）。会话续期、控制台代理与更新中心沿用了 Lab Exam 的部分实现；无线仿真、报文捕获与线缆交互参考了 wamoyu 的 EVE-NG Pro助手；Emulatedlab 论坛、EVE-NG Pro 中国区代理与随包内置的 UNL-topology 内核均出自 hbugs001，感谢其在测试环境和 API 验证中的帮助。唯一官方仓库为 NarakuEric/EVE-NG-Desktop；任何第三方 fork、二次分发或改名版本均须保留署名与许可声明、以相同许可共享，且不得声称为官方发布版。"
 }

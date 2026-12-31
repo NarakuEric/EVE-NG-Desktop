@@ -31,7 +31,7 @@
 
 ## 2. UNL-topology 工作台（随包内置的内核文件）
 
-- 作者：hbugs001（Emulatedlab 论坛 / eml 论坛、EVE-NG Pro 中国区代理）
+- 作者：hbugs001（Emulatedlab 论坛、EVE-NG Pro 中国区代理）
 - 来源：hbugs001 开发、用户提供的 `UNL-topology.zip`，其 `dist/` 目录被复制到
   `src/renderer/public/topology-kernel/`：
   - 原始文件：`app.js`、`objects.js`、`link-options.js`、`icons.js`、`layout.js`、
@@ -52,7 +52,7 @@
 
 - 开发者：wamoyu
 - 来源：用户提供的 Chrome MV3 扩展压缩包；仓库
-  https://git.wamoyu.com/admin/eve-ng-assistant
+  https://blog.wamoyu.com/3FIMJJaW
 - 使用方式：仅用于功能调研与未公开端点梳理（如 `PUT /labs/<lab>/nodes` 批量
   位置、`textobjects` / `lineobjects`、无线信号与抓包交互设计等），
   **未复制其任何代码或资源**。
@@ -60,7 +60,7 @@
 
 ## 3.1 社区与技术支持致谢
 
-- hbugs001：Emulatedlab 论坛（eml 论坛，https://www.emulatedlab.com/forum.php）、
+- hbugs001：Emulatedlab 论坛（https://www.emulatedlab.com/forum.php）、
   EVE-NG Pro 中国区代理，也是第 2 节 UNL-topology 工作台的作者；
   在测试环境与 EVE-NG Pro 7.4 接口验证中给予了帮助。
 - Caigou / NarakuEric：EVE-NG Lab Exam 作者，与本项目同一维护者；相关实现见第 1 节。
