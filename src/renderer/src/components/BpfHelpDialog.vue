@@ -20,7 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const update = useUpdateStore()
-const bpfHelpUrl = 'https://www.tcpdump.org/manpages/pcap-filter.7.html'
+const bpfHelpUrl = 'https://www.emulatedlab.com/bpf/'
 
 const visible = computed({
   get: () => props.modelValue,
@@ -29,7 +29,7 @@ const visible = computed({
 
 const examples: { label: string; expr: string }[] = [
   { label: 'ICMP（ping）', expr: 'icmp' },
-  { label: 'vios ⇄ vios2 ping', expr: 'icmp and host 12.1.1.2' },
+  { label: '指定主机的 ICMP', expr: 'icmp and host 192.168.1.100' },
   { label: 'BGP（TCP 179）', expr: 'tcp port 179' },
   { label: 'DHCP', expr: 'udp port 67 or udp port 68' },
   { label: 'Web（HTTP / HTTPS）', expr: 'tcp port 80 or tcp port 443' },
@@ -56,10 +56,10 @@ const groups: HelpGroup[] = [
   {
     title: '主机、网段与端口',
     items: [
-      { code: 'host 12.1.1.2', desc: '源或目的主机为 12.1.1.2' },
-      { code: 'src host 12.1.1.1', desc: '仅限源地址' },
-      { code: 'dst host 12.1.1.2', desc: '仅限目的地址' },
-      { code: 'net 12.1.1.0/24', desc: '属于该网段（也可写 net 12.1.1.0 mask 255.255.255.0）' },
+      { code: 'host 192.168.1.100', desc: '源或目的主机为 192.168.1.100' },
+      { code: 'src host 192.168.1.1', desc: '仅限源地址' },
+      { code: 'dst host 192.168.1.100', desc: '仅限目的地址' },
+      { code: 'net 192.168.1.0/24', desc: '属于该网段（也可写 net 192.168.1.0 mask 255.255.255.0）' },
       { code: 'port 22', desc: '源或目的端口为 22（TCP / UDP 通用）' },
       { code: 'src port 80', desc: '仅限源端口' },
       { code: 'dst port 443', desc: '仅限目的端口' },
@@ -69,10 +69,10 @@ const groups: HelpGroup[] = [
   {
     title: '逻辑组合与长度限定',
     items: [
-      { code: 'icmp and host 12.1.1.2', desc: '同时满足（也可写 &&）' },
+      { code: 'icmp and host 192.168.1.100', desc: '同时满足（也可写 &&）' },
       { code: 'tcp port 80 or tcp port 443', desc: '满足其一即可（也可写 ||）' },
       { code: 'not port 22', desc: '取反（也可写 !）' },
-      { code: '(icmp or arp) and not host 12.1.1.1', desc: '用括号控制优先级' },
+      { code: '(icmp or arp) and not host 192.168.1.1', desc: '用括号控制优先级' },
       { code: 'less 128', desc: '报文长度不超过 128 字节' },
       { code: 'greater 512', desc: '报文长度不小于 512 字节' },
       { code: 'ether host aa:bb:cc:dd:ee:ff', desc: '按以太网 MAC 地址过滤' },
@@ -144,8 +144,8 @@ function openManual(): void {
 
     <template #footer>
       <div class="bph-footer">
-        <el-button link type="primary" :icon="Link" @click="openManual">
-          打开 libpcap / tcpdump 官方手册
+        <el-button link type="primary" :icon="Link" @click="openManual" title="https://www.emulatedlab.com/bpf/">
+          打开 BPF 语法在线手册
         </el-button>
         <el-button type="primary" @click="visible = false">知道了</el-button>
       </div>

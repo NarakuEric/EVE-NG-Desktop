@@ -205,23 +205,21 @@ function captureEntryOf(webContents: Electron.WebContents): CaptureWindowEntry |
 }
 
 /**
- * 新报文捕获窗口的初始位置：沿用上次窗口尺寸，并在已打开窗口基础上依次错开，
- * 避免多个捕获窗口完全重叠看起来像「只能开一个」。
+ * 级联位置：从 (x, y) 出发，与已占用窗口左上角过近（差值 < 48px）时依次错开 44px，
+ * 并限制在工作区内，避免多个窗口完全重叠看起来像「只能开一个」。
  */
-function nextCaptureBounds(): Electron.Rectangle {
-  const saved = readCaptureBounds()
-  const area = screen.getPrimaryDisplay().workArea
-  const width = Math.max(760, Math.min(saved?.width ?? 1240, Math.max(760, area.width - 24)))
-  const height = Math.max(460, Math.min(saved?.height ?? 760, Math.max(460, area.height - 24)))
-  let x = saved?.x ?? Math.round(area.x + (area.width - width) / 2)
-  let y = saved?.y ?? Math.round(area.y + (area.height - height) / 2)
-  const others = [...captureWindows.values()]
-    .filter((entry) => !entry.win.isDestroyed() && entry.win.isVisible())
-    .map((entry) => entry.win.getBounds())
+function cascadeBounds(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  occupied: Electron.Rectangle[],
+  area: Electron.Rectangle
+): Electron.Rectangle {
   const overlaps = (bx: number, by: number): boolean =>
-    others.some((b) => Math.abs(b.x - bx) < 48 && Math.abs(b.y - by) < 48)
+    occupied.some((b) => Math.abs(b.x - bx) < 48 && Math.abs(b.y - by) < 48)
   let guard = 0
-  while (overlaps(x, y) && guard < 12) {
+  while (overlaps(x, y) && guard < 16) {
     guard += 1
     x += 44
     y += 44
@@ -233,11 +231,45 @@ function nextCaptureBounds(): Electron.Rectangle {
   return { x, y, width, height }
 }
 
+/**
+ * 新报文捕获窗口的初始位置：沿用上次窗口尺寸，并相对所有未关闭的捕获窗口错开。
+ * 注意：缩小到胶囊的窗口只是 hide，同样算「已占用」；否则新窗口会落在隐藏窗口的原位置，
+ * 之后从胶囊还原时两个窗口完全重叠，看起来就像只能开一个。
+ */
+function nextCaptureBounds(): Electron.Rectangle {
+  const saved = readCaptureBounds()
+  const area = screen.getPrimaryDisplay().workArea
+  const width = Math.max(760, Math.min(saved?.width ?? 1240, Math.max(760, area.width - 24)))
+  const height = Math.max(460, Math.min(saved?.height ?? 760, Math.max(460, area.height - 24)))
+  const x = saved?.x ?? Math.round(area.x + (area.width - width) / 2)
+  const y = saved?.y ?? Math.round(area.y + (area.height - height) / 2)
+  const occupied = [...captureWindows.values()]
+    .filter((entry) => !entry.win.isDestroyed())
+    .map((entry) => entry.win.getBounds())
+  return cascadeBounds(x, y, width, height, occupied, area)
+}
+
+/** 还原/聚焦捕获窗口时，若与其它可见捕获窗口几乎重合则自动错开，保证多个窗口能同时看到 */
+function separateCaptureWindow(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  const bounds = win.getBounds()
+  const occupied = [...captureWindows.values()]
+    .filter((entry) => entry.win !== win && !entry.win.isDestroyed() && entry.win.isVisible())
+    .map((entry) => entry.win.getBounds())
+  if (!occupied.some((b) => Math.abs(b.x - bounds.x) < 48 && Math.abs(b.y - bounds.y) < 48)) return
+  const area = screen.getDisplayMatching(bounds).workArea
+  const next = cascadeBounds(bounds.x, bounds.y, bounds.width, bounds.height, occupied, area)
+  if (next.x === bounds.x && next.y === bounds.y) return
+  win.setBounds(next)
+  saveCaptureBounds(win)
+}
+
 function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEntry {
   const key = String(opts.key || (opts.nodeId ? `node:${opts.nodeId}` : 'general'))
   const existing = captureWindows.get(key)
   if (existing && !existing.win.isDestroyed()) {
     if (existing.win.isMinimized()) existing.win.restore()
+    separateCaptureWindow(existing.win)
     existing.win.show()
     existing.win.focus()
     existing.opts = opts
@@ -394,7 +426,8 @@ function registerIpc(): void {
         'https://github.com/NarakuEric/EVE-NG-Lab-Exam',
         'https://creativecommons.org/licenses/by-nc-sa/4.0',
         'https://www.tcpdump.org',
-        'https://www.tcpdump.org/manpages/pcap-filter.7.html'
+        'https://www.tcpdump.org/manpages/pcap-filter.7.html',
+        'https://www.emulatedlab.com/bpf'
       ].filter(Boolean)
       const href = u.toString()
       const ok = allowed.some(
@@ -899,6 +932,7 @@ function registerIpc(): void {
     }
     mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
     if (entry.win.isMinimized()) entry.win.restore()
+    separateCaptureWindow(entry.win)
     entry.win.show()
     entry.win.focus()
     return { ok: true, data: true }

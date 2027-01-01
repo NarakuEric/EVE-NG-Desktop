@@ -139,7 +139,7 @@ watch(visible, (open) => {
         <el-input
           v-model="form.expr"
           size="small"
-          placeholder="BPF 或显示过滤表达式：icmp、tcp port 179、host 12.1.1.1"
+          placeholder="BPF 或显示过滤表达式：icmp、tcp port 179、host 192.168.1.1"
         />
         <el-tooltip content="查看 BPF 过滤语法帮助与常用示例（点击示例可填入）" placement="top">
           <el-button text size="small" :icon="QuestionFilled" @click="bpfHelpVisible = true">帮助</el-button>

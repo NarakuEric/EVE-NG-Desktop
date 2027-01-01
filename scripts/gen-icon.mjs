@@ -2,8 +2,8 @@
  * 生成 EVE-NG Desktop 应用图标（build/icon.ico + build/icon.png）。
  * 纯 Node 实现（zlib + 手写 PNG/ICO），不依赖 ImageMagick / Pillow。
  *
- * 设计：简约扁平风——白色圆角方块 + 蓝色终端提示符（`>` 与浅蓝 `_` 光标），
- * 不使用任何渐变 / 光晕 / 阴影。
+ * 设计：简约扁平风——白色圆角方块 + 蓝色「控制台窗口」图形（窗口框 / 标题栏分隔线 / `>`），
+ * 提示符光标 `_` 用浅蓝色点缀；纯色、无渐变 / 光晕 / 阴影。
  *
  *   node scripts/gen-icon.mjs
  */
@@ -58,6 +58,10 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + vx * t), py - (ay + vy * t))
 }
 
+function mix(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
 // 在 512 画布上绘制，返回 RGBA buffer
 function renderIcon(SIZE = 512) {
   const buf = new Float64Array(SIZE * SIZE * 4)
@@ -65,21 +69,34 @@ function renderIcon(SIZE = 512) {
 
   const TILE = [255, 255, 255] // #FFFFFF 白底
   const EDGE = [199, 219, 255] // #C7DBFF 浅蓝描边
-  const CHEVRON = [37, 99, 235] // #2563EB 蓝色 >
-  const CURSOR = [96, 165, 250] // #60A5FA 浅蓝 _
+  const INK = [37, 99, 235] // #2563EB 蓝色（窗口框 / 标题栏 / >）
+  const CURSOR = [96, 165, 250] // #60A5FA 浅蓝 _ 光标
 
-  // 终端提示符 >_
-  const half = U(0.044)
-  const cursorHalf = U(0.038)
-  const chevA = [U(0.32), U(0.35), U(0.515), U(0.5)]
-  const chevB = [U(0.515), U(0.5), U(0.32), U(0.65)]
-  const cursorA = [U(0.565), U(0.648)]
-  const cursorB = [U(0.71), U(0.648)]
+  // 控制台窗口（单位坐标 0..1）
+  const strokeHalf = U(0.03)
+  const barHalf = U(0.02)
+  const glyphHalf = U(0.032)
+  const frame = { cx: U(0.5), cy: U(0.5), hw: U(0.33), hh: U(0.27), r: U(0.1) }
+  // 直线笔画：[x1, y1, x2, y2, 半宽, 颜色]
+  const strokes = [
+    [U(0.205), U(0.355), U(0.795), U(0.355), barHalf, INK], // 标题栏分隔线
+    [U(0.3), U(0.475), U(0.42), U(0.558), glyphHalf, INK], // > 上半笔
+    [U(0.42), U(0.558), U(0.3), U(0.641), glyphHalf, INK], // > 下半笔
+    [U(0.505), U(0.641), U(0.69), U(0.641), glyphHalf, CURSOR] // _ 光标
+  ]
+  // 圆头端点
+  const caps = [
+    [U(0.3), U(0.475), INK],
+    [U(0.42), U(0.558), INK],
+    [U(0.3), U(0.641), INK],
+    [U(0.505), U(0.641), CURSOR],
+    [U(0.69), U(0.641), CURSOR]
+  ]
 
   const edge0 = -0.9
   const edge1 = 0.9
   const tileHw = U(0.455)
-  const tileR = U(0.2)
+  const tileR = U(0.205)
   const borderW = U(0.018)
 
   for (let y = 0; y < SIZE; y += 1) {
@@ -99,28 +116,19 @@ function renderIcon(SIZE = 512) {
       }
 
       if (tileMask > 0.01) {
-        // > 折线
-        for (const [x1, y1, x2, y2] of [chevA, chevB]) {
+        // 窗口框（圆角矩形描边）
+        const frameSdf = roundedRectSdf(px, py, frame.cx, frame.cy, frame.hw, frame.hh, frame.r)
+        const frameAlpha = 1 - smoothstep(strokeHalf - 0.8, strokeHalf + 0.8, Math.abs(frameSdf))
+        if (frameAlpha > 0) color = over(color, [INK[0], INK[1], INK[2], frameAlpha])
+        // 标题栏分隔线与 >_ 提示符
+        for (const [x1, y1, x2, y2, half, col] of strokes) {
           const dist = segDist(px, py, x1, y1, x2, y2)
           const alpha = 1 - smoothstep(half - 0.8, half + 0.8, dist)
-          if (alpha > 0) color = over(color, [CHEVRON[0], CHEVRON[1], CHEVRON[2], alpha])
+          if (alpha > 0) color = over(color, [col[0], col[1], col[2], alpha])
         }
-        // 折线两端圆头
-        for (const [cx, cy] of [
-          [chevA[0], chevA[1]],
-          [chevA[2], chevA[3]],
-          [chevB[2], chevB[3]]
-        ]) {
-          const core = 1 - smoothstep(half - 0.8, half + 0.8, Math.hypot(px - cx, py - cy))
-          if (core > 0) color = over(color, [CHEVRON[0], CHEVRON[1], CHEVRON[2], core])
-        }
-        // _ 光标
-        const dist = segDist(px, py, cursorA[0], cursorA[1], cursorB[0], cursorB[1])
-        const alpha = 1 - smoothstep(cursorHalf - 0.8, cursorHalf + 0.8, dist)
-        if (alpha > 0) color = over(color, [CURSOR[0], CURSOR[1], CURSOR[2], alpha])
-        for (const [cx, cy] of [cursorA, cursorB]) {
-          const core = 1 - smoothstep(cursorHalf - 0.8, cursorHalf + 0.8, Math.hypot(px - cx, py - cy))
-          if (core > 0) color = over(color, [CURSOR[0], CURSOR[1], CURSOR[2], core])
+        for (const [cx, cy, col] of caps) {
+          const core = 1 - smoothstep(glyphHalf - 0.8, glyphHalf + 0.8, Math.hypot(px - cx, py - cy))
+          if (core > 0) color = over(color, [col[0], col[1], col[2], core])
         }
       }
 
@@ -132,10 +140,6 @@ function renderIcon(SIZE = 512) {
     }
   }
   return buf
-}
-
-function mix(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 function downsample(src, srcSize, dstSize) {
