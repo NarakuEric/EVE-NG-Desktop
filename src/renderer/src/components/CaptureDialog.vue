@@ -5,7 +5,6 @@ import { Bottom, Close, Delete, Download, Minus, QuestionFilled, Refresh, VideoP
 import { useUiStore } from '@/stores/ui'
 import { useCapsuleStore } from '@/stores/capsule'
 import { useTrafficStore } from '@/stores/traffic'
-import { useUpdateStore } from '@/stores/update'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { errorMessage, unwrap } from '@/api'
 import {
@@ -15,6 +14,7 @@ import {
   type ParsedPacket
 } from '@shared/packet'
 import { buildFollowStream, type FollowStreamData } from '@shared/follow'
+import BpfHelpDialog from './BpfHelpDialog.vue'
 import FollowStreamPane from './FollowStreamPane.vue'
 import PacketDetailPane from './PacketDetailPane.vue'
 import type {
@@ -62,12 +62,9 @@ const ui = useUiStore()
 const workspace = useWorkspaceStore()
 const capsule = useCapsuleStore()
 const traffic = useTrafficStore()
-const update = useUpdateStore()
-const bpfHelpUrl = 'https://www.tcpdump.org/manpages/pcap-filter.7.html'
 
-function openBpfHelp(): void {
-  void update.openExternal(bpfHelpUrl)
-}
+/** 报文捕获窗口中的 BPF 帮助（应用内弹窗，点击示例直接填入） */
+const bpfHelpVisible = ref(false)
 
 const visible = computed({
   get: () => (props.standalone ? true : ui.captureDialogVisible && !ui.captureMinimized),
@@ -880,13 +877,13 @@ const previewLabel = computed(() => {
           placeholder="BPF 过滤：icmp、tcp port 179"
           title="开始捕获前生效（tcpdump 语法）"
         />
-        <el-tooltip content="打开 BPF / libpcap 过滤语法在线帮助" placement="top">
+        <el-tooltip content="查看 BPF 过滤语法帮助与常用示例（点击示例可填入）" placement="top">
           <el-button
             text
             size="small"
             class="capx-bpf-help"
             :icon="QuestionFilled"
-            @click="openBpfHelp"
+            @click="bpfHelpVisible = true"
           >
             帮助
           </el-button>
@@ -1079,6 +1076,8 @@ const previewLabel = computed(() => {
       </el-button>
     </template>
   </el-dialog>
+
+  <BpfHelpDialog v-model="bpfHelpVisible" @apply="(expr) => (bpfFilter = expr)" />
 </template>
 
 <style scoped lang="scss">

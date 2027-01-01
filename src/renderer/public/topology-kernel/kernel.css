@@ -34,11 +34,6 @@ section {
   background-color: var(--k-bg, #f7f9fc);
   background-image: radial-gradient(var(--k-dot, #d9e0ec) 1px, transparent 1px);
   background-size: 22px 22px;
-  cursor: grab;
-}
-
-#stage:active {
-  cursor: grabbing;
 }
 
 .topology-node {
@@ -108,18 +103,13 @@ section {
   }
 }
 
-/* 拓扑视图：本地拖动节点 / 可见网络调整布局（不写回 EVE），空白处仍可拖动画布平移 */
-body.layout-editing .topology-node {
-  cursor: grab;
-}
-
+/* 拓扑视图：拖动节点 / 可见网络直接调整布局；使用系统默认鼠标样式，不改成手抓光标 */
 body.layout-editing .topology-node:hover {
   outline: 1.5px dashed #7b9bf8;
   outline-offset: 5px;
 }
 
 body.layout-editing .topology-node.dragging {
-  cursor: grabbing;
   outline: 1.5px solid #3b6cf6;
   outline-offset: 5px;
   filter: drop-shadow(0 8px 18px rgba(15, 27, 45, 0.28));

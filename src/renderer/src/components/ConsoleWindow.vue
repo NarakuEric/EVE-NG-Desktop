@@ -403,6 +403,37 @@ function selectAllText(): void {
   hideContextMenu()
 }
 
+/** Ctrl+Tab / Ctrl+Shift+Tab 切换标签（与 SecureCRT 等终端习惯一致），Ctrl+1..9 直达第 n 个标签 */
+function cycleTab(step: number): void {
+  if (tabs.value.length < 2) return
+  const current = tabs.value.findIndex((tab) => tab.tabId === activeTabId.value)
+  const nextIndex = (current + step + tabs.value.length) % tabs.value.length
+  const next = tabs.value[nextIndex]
+  if (next) activate(next.tabId)
+}
+
+function onWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    hideContextMenu()
+    return
+  }
+  if (event.key === 'Tab' && event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (tabs.value.length < 2) return
+    event.preventDefault()
+    event.stopPropagation()
+    cycleTab(event.shiftKey ? -1 : 1)
+    return
+  }
+  if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && /^[1-9]$/.test(event.key)) {
+    const index = Number(event.key) - 1
+    const target = tabs.value[index]
+    if (!target) return
+    event.preventDefault()
+    event.stopPropagation()
+    activate(target.tabId)
+  }
+}
+
 function closeWindow(): void {
   window.eve.window.close()
 }
@@ -452,9 +483,7 @@ onMounted(async () => {
   window.addEventListener('resize', onResize)
   document.addEventListener('click', hideContextMenu)
   document.addEventListener('contextmenu', hideContextMenu, true)
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') hideContextMenu()
-  })
+  document.addEventListener('keydown', onWindowKeydown, true)
   try {
     const initial = await window.eve.windowConsole.list()
     if (!disposed) await applyTabs(initial)
@@ -466,6 +495,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   disposed = true
   window.removeEventListener('resize', onResize)
+  document.removeEventListener('keydown', onWindowKeydown, true)
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
   offTabs?.()
   offData?.()
@@ -481,7 +511,7 @@ onBeforeUnmount(() => {
       <div class="cw-brand" aria-hidden="true">
         <el-icon><Monitor /></el-icon>
       </div>
-      <div class="cw-tabs" role="tablist" aria-label="窗口控制台标签">
+      <div class="cw-tabs" role="tablist" aria-label="窗口控制台标签" title="Ctrl+Tab 切换标签（Ctrl+Shift+Tab 反向，Ctrl+1–9 直达）">
         <el-button
           v-for="(tab, index) in tabs"
           :key="tab.tabId"

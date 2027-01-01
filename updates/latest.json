@@ -1,11 +1,11 @@
 {
-  "version": "1.4.5",
-  "buildId": "1.4.5+20270102-0622",
-  "builtAt": "2027-01-01T22:24:32.893Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.5.exe",
-  "size": 97777638,
-  "sha512": "c54693c7e2f8186ea2e7d9b87356731be97ad768a33272e2569f78effb8e388c78b5680eca9530947ee3d65644b28a61a5ce599f9fd44649a2e503c5ba04bc72",
-  "notes": "修复 H5 模式下 VNC 无法连接与 VNC / RDP / Telnet 掉线，新增多标签拖拽换序、右键菜单样式修复、过滤规则流光自动结束与画布居中，并更换全新简约图标。\n\n- **全新图标**：浅蓝圆角方块（`#EAF2FF`）+ 深蓝终端窗口（窗口框、标题栏与 `>_` 提示符，`#1D4ED8`），扁平简约、无渐变；同步更新窗口图标、安装包图标与 favicon。\n- **H5 模式 VNC 修复**：`console:open` 对 VNC 区分控制台模式——HTML5 Console 改走 `console/ticket` + `/console-ws` 票据通道（经本地 WS 代理透传原生 RFB 字节流，不再错误直连节点内网 5900 端口，也不再强加不匹配的 WebSocket 子协议）；Direct Console 仍走节点 RFB 端口。\n- **VNC / RDP / Telnet 防掉线**：切换控制台标签不再销毁重建图形会话（VNC / RDP 视图常驻，切回即恢复画面）；控制台 WebSocket 每 20 秒发送 ping 心跳，Telnet TCP 与 VNC RFB TCP 启用 keepalive；控制台代理补齐 upstream 心跳与断开清理；终端断线覆盖层保留「重新连接」按钮。\n- **多标签拖拽换序**：独立控制台窗口的标签支持拖拽重排，拖动时显示插入位置指示；顺序通过新 IPC（`window-console:move-tab`）写入主进程，标签混乱后可随时整理。\n- **右键菜单样式修复**：终端「复制 / 粘贴 / 全部选中」菜单补齐固定定位、层级、面板背景与竖排按钮样式，不再出现错位或被裁切。\n- **过滤规则流光自动结束**：新增流量活跃追踪器，按命中包数 / 字节数是否持续增长判断链路是否活跃；报文传递完成约 2.5 秒后自动过期并清除线缆流光动画，不再持续闪烁（报文捕获驱动的流光按计划暂未改动）。\n- **画布节点居中**：适配画布时不再把 1×1 的流光 / 无线覆盖层计入包围盒，节点与网络重新回到画布正中。\n- **单测**：新增流量活跃追踪器用例（计数增长续期、计数停滞按 TTL 过期、`nextExpiry` 计算），共 72 项。",
+  "version": "1.4.6",
+  "buildId": "1.4.6+20270102-0655",
+  "builtAt": "2027-01-01T22:55:43.422Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.6.exe",
+  "size": 97771219,
+  "sha512": "f41270464f17615d3c6a2e3c104227dbd9831fbb66e704c29e4cd645a891eb3ff76efb685f7969fa6b21d1350b6aa6a5314d5f6b29fa85e7629caff351fdc218",
+  "notes": "更换为极简 `>_` 提示符图标，修复 H5 终端协商、BPF 帮助与多捕获窗口重叠，并补充 Ctrl+Tab 切换与画布鼠标样式。\n\n- **新图标**：白色圆角方块 + 蓝色 `>` 与浅蓝 `_` 光标（扁平无渐变），与任务栏 / 桌面图标风格统一；同步更新 `scripts/gen-icon.mjs`、`build/icon.ico`、`build/icon.png` 与 favicon。\n- **画布恢复系统鼠标**：移除画布与节点上的 `grab / grabbing` 手抓光标，画布空白处为系统默认箭头、节点保持 pointer，不再出现「手抓」样式。\n- **Ctrl+Tab 切换控制台标签**：独立控制台窗口支持 `Ctrl+Tab` / `Ctrl+Shift+Tab` 前后切换标签、`Ctrl+1`–`9` 直达第 n 个标签，终端聚焦时同样生效且不会把组合键送入设备。\n- **BPF 帮助真正可用**：新增应用内「BPF 过滤语法帮助」弹窗（9 个常用示例 + 协议 / 主机 / 网段 / 端口 / 逻辑组合 / 长度与 TCP 标志等语法说明），点击任意示例或片段即填入输入框；同时修复原先外链因 `open-external` 白名单未包含 `tcpdump.org` 导致点击无反应的问题，弹窗内可打开 libpcap 官方手册。\n- **多个报文捕获窗口不再重叠**：新窗口按已打开窗口依次错开 44px 并限制在工作区内，避免第二个捕获窗口完全盖住第一个而看似「只能开一个」；顺带修正从捕获窗口内再次新建时可能重复创建窗口的问题。\n- **H5 模式 Telnet 修复**：`/console-ws` 二进制通道改为接受对端 telnet 选项协商（WILL→DO、DO→WILL、WONT→DONT、DONT→WONT）。此前一律回复 WONT/DONT 会让 vIOS 等设备停在协商阶段、不输出提示符，导致 H5 终端空白；现可正常显示提示符并输入命令。\n- **实测（EVE 7.4.0-2 Pro，`Caigou_Test` 实验，HTML5 模式）**：vIOS1 ping vIOS2（12.1.1.2）100% 成功；ICMP 过滤规则驱动线缆流光出现，ping 结束约 2.5 秒后自动消失；H5 VNC（Linux 桌面）与 H5 RDP（Docker 桌面）均正常连接；两个报文捕获窗口同时打开且位置错开；BPF 帮助示例点击填入 `icmp` 正常。\n- **单测**：H5 帧解析用例更新为接受协商语义并新增 WONT/DONT 用例，共 73 项。",
   "keyId": "narakueric-2027-01",
-  "signature": "zRHxcZAXkQgeUyfOWu/xhuW7virMZ7FcZcNyThMnOfrysjwkho4MvYkfzjwJPRE+e+/3KZvWmIrqoGOtyPXKAQ=="
+  "signature": "I060zw0ZYpXK4rPzMQcws0Oo3tYs85hTP8cqD3F2+fSQ36CoI28cTA2RMiYF7UirWC9CBOVh+nh5WiGCu3AwDA=="
 }

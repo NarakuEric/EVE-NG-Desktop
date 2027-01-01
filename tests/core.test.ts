@@ -195,12 +195,20 @@ describe('EVE H5 telnet frame parser', () => {
   const replies: number[][] = []
   const reply = (bytes: Uint8Array) => replies.push([...bytes])
 
-  it('strips negotiation and replies WONT/DONT, keeping literal 0xFF', () => {
+  it('strips negotiation and accepts options (DO/WILL), keeping literal 0xFF', () => {
     replies.length = 0
     const chunk = new Uint8Array([0xff, 0xfb, 0x01, 0x68, 0x69, 0xff, 0xfd, 0x03, 0xff, 0xff])
     const res = parseEveTelnetFrame(chunk, new Uint8Array(0), reply)
     expect([...res.data]).toEqual([0x68, 0x69, 0xff])
     expect(res.pending.length).toBe(0)
+    expect(replies).toEqual([[0xff, 0xfd, 0x01], [0xff, 0xfb, 0x03]])
+  })
+
+  it('rejects WONT with DONT and DONT with WONT', () => {
+    replies.length = 0
+    const chunk = new Uint8Array([0xff, 0xfc, 0x01, 0xff, 0xfe, 0x03])
+    const res = parseEveTelnetFrame(chunk, new Uint8Array(0), reply)
+    expect(res.data.length).toBe(0)
     expect(replies).toEqual([[0xff, 0xfe, 0x01], [0xff, 0xfc, 0x03]])
   })
 

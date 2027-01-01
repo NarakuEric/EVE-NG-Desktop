@@ -3,15 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, QuestionFilled, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { errorMessage, unwrap } from '@/api'
-import { useUpdateStore } from '@/stores/update'
+import BpfHelpDialog from './BpfHelpDialog.vue'
 import type { TrafficFilterInfo, TrafficFilterInput } from '@shared/types'
 
-const update = useUpdateStore()
-const bpfHelpUrl = 'https://www.tcpdump.org/manpages/pcap-filter.7.html'
-
-function openBpfHelp(): void {
-  void update.openExternal(bpfHelpUrl)
-}
+const bpfHelpVisible = ref(false)
 
 const props = defineProps<{ modelValue: boolean; labPath: string }>()
 const emit = defineEmits<{
@@ -146,8 +141,8 @@ watch(visible, (open) => {
           size="small"
           placeholder="BPF 或显示过滤表达式：icmp、tcp port 179、host 12.1.1.1"
         />
-        <el-tooltip content="打开 BPF / libpcap 过滤语法在线帮助" placement="top">
-          <el-button text size="small" :icon="QuestionFilled" @click="openBpfHelp">帮助</el-button>
+        <el-tooltip content="查看 BPF 过滤语法帮助与常用示例（点击示例可填入）" placement="top">
+          <el-button text size="small" :icon="QuestionFilled" @click="bpfHelpVisible = true">帮助</el-button>
         </el-tooltip>
         <el-input v-model="form.title" size="small" placeholder="名称（可选）" style="width: 150px" />
         <el-color-picker v-model="form.color" size="small" />
@@ -182,6 +177,8 @@ watch(visible, (open) => {
       </div>
     </div>
   </el-dialog>
+
+  <BpfHelpDialog v-model="bpfHelpVisible" @apply="(expr) => (form.expr = expr)" />
 </template>
 
 <style scoped lang="scss">

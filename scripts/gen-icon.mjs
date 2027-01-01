@@ -2,7 +2,7 @@
  * 生成 EVE-NG Desktop 应用图标（build/icon.ico + build/icon.png）。
  * 纯 Node 实现（zlib + 手写 PNG/ICO），不依赖 ImageMagick / Pillow。
  *
- * 设计：简约扁平风——浅蓝圆角方块 + 深蓝「终端窗口」图形（窗口框 + 标题栏 + >_ 提示符），
+ * 设计：简约扁平风——白色圆角方块 + 蓝色终端提示符（`>` 与浅蓝 `_` 光标），
  * 不使用任何渐变 / 光晕 / 阴影。
  *
  *   node scripts/gen-icon.mjs
@@ -63,22 +63,18 @@ function renderIcon(SIZE = 512) {
   const buf = new Float64Array(SIZE * SIZE * 4)
   const U = (v) => v * SIZE
 
-  const TILE = [234, 242, 255] // #EAF2FF 浅蓝底
-  const EDGE = [169, 199, 245] // #A9C7F5 描边
-  const INK = [29, 78, 216] // #1D4ED8 深蓝
+  const TILE = [255, 255, 255] // #FFFFFF 白底
+  const EDGE = [199, 219, 255] // #C7DBFF 浅蓝描边
+  const CHEVRON = [37, 99, 235] // #2563EB 蓝色 >
+  const CURSOR = [96, 165, 250] // #60A5FA 浅蓝 _
 
-  // 终端窗口（单位坐标 0..1）
-  const strokeHalf = U(0.024)
-  const barHalf = U(0.018)
-  const glyphHalf = U(0.03)
-  const frame = { cx: U(0.5), cy: U(0.5), hw: U(0.325), hh: U(0.265), r: U(0.095) }
-  // 线段集合：[x1, y1, x2, y2, 半宽]
-  const strokes = [
-    [U(0.2), U(0.355), U(0.8), U(0.355), barHalf], // 标题栏分隔线
-    [U(0.3), U(0.475), U(0.415), U(0.555), glyphHalf], // > 的上半笔
-    [U(0.415), U(0.555), U(0.3), U(0.635), glyphHalf], // > 的下半笔
-    [U(0.5), U(0.635), U(0.685), U(0.635), glyphHalf] // _ 光标
-  ]
+  // 终端提示符 >_
+  const half = U(0.044)
+  const cursorHalf = U(0.038)
+  const chevA = [U(0.32), U(0.35), U(0.515), U(0.5)]
+  const chevB = [U(0.515), U(0.5), U(0.32), U(0.65)]
+  const cursorA = [U(0.565), U(0.648)]
+  const cursorB = [U(0.71), U(0.648)]
 
   const edge0 = -0.9
   const edge1 = 0.9
@@ -92,26 +88,39 @@ function renderIcon(SIZE = 512) {
       const py = y + 0.5
       let color = [0, 0, 0, 0]
 
-      // 浅蓝圆角方块底（纯色，无渐变）
+      // 白色圆角方块底（纯色，无渐变）
       const sdf = roundedRectSdf(px, py, U(0.5), U(0.5), tileHw, tileHw, tileR)
       const tileMask = 1 - smoothstep(edge0, edge1, sdf)
       if (tileMask > 0) {
-        // 内描边：仅一圈纯色浅蓝，保证在浅色底上仍有轮廓
+        // 内描边：仅一圈纯色浅蓝，保证在白底上仍有轮廓
         const ring = 1 - smoothstep(edge0, edge1, Math.abs(sdf + borderW))
-        const base = ring > 0 ? mix(TILE, EDGE, ring * 0.9) : TILE
+        const base = ring > 0 ? mix(TILE, EDGE, ring * 0.95) : TILE
         color = over(color, [base[0], base[1], base[2], tileMask])
       }
 
       if (tileMask > 0.01) {
-        // 窗口框（圆角矩形描边）
-        const frameSdf = roundedRectSdf(px, py, frame.cx, frame.cy, frame.hw, frame.hh, frame.r)
-        const frameAlpha = 1 - smoothstep(strokeHalf - 0.8, strokeHalf + 0.8, Math.abs(frameSdf))
-        if (frameAlpha > 0) color = over(color, [INK[0], INK[1], INK[2], frameAlpha])
-        // 标题栏分隔线与 >_ 提示符
-        for (const [x1, y1, x2, y2, half] of strokes) {
+        // > 折线
+        for (const [x1, y1, x2, y2] of [chevA, chevB]) {
           const dist = segDist(px, py, x1, y1, x2, y2)
           const alpha = 1 - smoothstep(half - 0.8, half + 0.8, dist)
-          if (alpha > 0) color = over(color, [INK[0], INK[1], INK[2], alpha])
+          if (alpha > 0) color = over(color, [CHEVRON[0], CHEVRON[1], CHEVRON[2], alpha])
+        }
+        // 折线两端圆头
+        for (const [cx, cy] of [
+          [chevA[0], chevA[1]],
+          [chevA[2], chevA[3]],
+          [chevB[2], chevB[3]]
+        ]) {
+          const core = 1 - smoothstep(half - 0.8, half + 0.8, Math.hypot(px - cx, py - cy))
+          if (core > 0) color = over(color, [CHEVRON[0], CHEVRON[1], CHEVRON[2], core])
+        }
+        // _ 光标
+        const dist = segDist(px, py, cursorA[0], cursorA[1], cursorB[0], cursorB[1])
+        const alpha = 1 - smoothstep(cursorHalf - 0.8, cursorHalf + 0.8, dist)
+        if (alpha > 0) color = over(color, [CURSOR[0], CURSOR[1], CURSOR[2], alpha])
+        for (const [cx, cy] of [cursorA, cursorB]) {
+          const core = 1 - smoothstep(cursorHalf - 0.8, cursorHalf + 0.8, Math.hypot(px - cx, py - cy))
+          if (core > 0) color = over(color, [CURSOR[0], CURSOR[1], CURSOR[2], core])
         }
       }
 

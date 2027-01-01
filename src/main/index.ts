@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, screen, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -204,6 +204,35 @@ function captureEntryOf(webContents: Electron.WebContents): CaptureWindowEntry |
   return undefined
 }
 
+/**
+ * 新报文捕获窗口的初始位置：沿用上次窗口尺寸，并在已打开窗口基础上依次错开，
+ * 避免多个捕获窗口完全重叠看起来像「只能开一个」。
+ */
+function nextCaptureBounds(): Electron.Rectangle {
+  const saved = readCaptureBounds()
+  const area = screen.getPrimaryDisplay().workArea
+  const width = Math.max(760, Math.min(saved?.width ?? 1240, Math.max(760, area.width - 24)))
+  const height = Math.max(460, Math.min(saved?.height ?? 760, Math.max(460, area.height - 24)))
+  let x = saved?.x ?? Math.round(area.x + (area.width - width) / 2)
+  let y = saved?.y ?? Math.round(area.y + (area.height - height) / 2)
+  const others = [...captureWindows.values()]
+    .filter((entry) => !entry.win.isDestroyed() && entry.win.isVisible())
+    .map((entry) => entry.win.getBounds())
+  const overlaps = (bx: number, by: number): boolean =>
+    others.some((b) => Math.abs(b.x - bx) < 48 && Math.abs(b.y - by) < 48)
+  let guard = 0
+  while (overlaps(x, y) && guard < 12) {
+    guard += 1
+    x += 44
+    y += 44
+    if (x + width > area.x + area.width) x = area.x + guard * 18
+    if (y + height > area.y + area.height) y = area.y + guard * 18
+  }
+  x = Math.min(Math.max(x, area.x), Math.max(area.x, area.x + area.width - width))
+  y = Math.min(Math.max(y, area.y), Math.max(area.y, area.y + area.height - height))
+  return { x, y, width, height }
+}
+
 function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEntry {
   const key = String(opts.key || (opts.nodeId ? `node:${opts.nodeId}` : 'general'))
   const existing = captureWindows.get(key)
@@ -222,10 +251,10 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
     mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
     return existing
   }
-  const bounds = readCaptureBounds()
+  const bounds = nextCaptureBounds()
   const label = String(opts.label || (opts.nodeName ? opts.nodeName : '通用'))
   const win = new BrowserWindow({
-    ...(bounds ?? { width: 1240, height: 760 }),
+    ...bounds,
     minWidth: 760,
     minHeight: 460,
     frame: false,
@@ -363,7 +392,9 @@ function registerIpc(): void {
         source.officialUrl.replace(/\/+$/, ''),
         source.githubRepo ? `https://github.com/${source.githubRepo}` : '',
         'https://github.com/NarakuEric/EVE-NG-Lab-Exam',
-        'https://creativecommons.org/licenses/by-nc-sa/4.0'
+        'https://creativecommons.org/licenses/by-nc-sa/4.0',
+        'https://www.tcpdump.org',
+        'https://www.tcpdump.org/manpages/pcap-filter.7.html'
       ].filter(Boolean)
       const href = u.toString()
       const ok = allowed.some(
@@ -832,12 +863,12 @@ function registerIpc(): void {
   ipcMain.handle('workspace:shared', () => sharedWorkspace)
   ipcMain.handle('capture-window:open', (event, opts?: CaptureWindowOpenOpts) => {
     const req = opts && typeof opts === 'object' ? opts : {}
-    const entry = ensureCaptureWindow(req)
     // 从抓包窗口内部再点「新建抓包」时按新 key 打开独立窗口
     if (captureEntryOf(event.sender) && !req.key && req.nodeId) {
-      const fresh = ensureCaptureWindow({ ...req, key: `node:${req.nodeId}:${Date.now()}` })
+      ensureCaptureWindow({ ...req, key: `node:${req.nodeId}:${Date.now()}` })
       return { ok: true, data: true }
     }
+    ensureCaptureWindow(req)
     return { ok: true, data: true }
   })
   ipcMain.handle('capture-window:init-state', (event) => captureEntryOf(event.sender)?.init ?? null)

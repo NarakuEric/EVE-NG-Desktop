@@ -3,9 +3,11 @@
  * 与 EVE Web UI / EVE-NG Lab Exam 的实测行为一致：
  *   0xFF 0xFF             -> 字面 0xFF
  *   0xFF 0xFA ... 0xFF 0xF0 -> 子协商块，忽略（可能跨帧，未完整时留在 pending）
- *   0xFF 0xFB <opt> (WILL) -> 回复 0xFF 0xFE <opt> (WONT)
- *   0xFF 0xFD <opt> (DO)   -> 回复 0xFF 0xFC <opt> (DONT)
- *   其它 0xFF <x> 或 WONT/DONT -> 忽略
+ *   0xFF 0xFB <opt> (WILL) -> 回复 0xFF 0xFD <opt> (DO)，接受协商（否则设备不输出控制台数据）
+ *   0xFF 0xFD <opt> (DO)   -> 回复 0xFF 0xFB <opt> (WILL)
+ *   0xFF 0xFC <opt> (WONT) -> 回复 0xFF 0xFE <opt> (DONT)
+ *   0xFF 0xFE <opt> (DONT) -> 回复 0xFF 0xFC <opt> (WONT)
+ *   其它 0xFF <x> -> 忽略
  * 跨帧被截断的序列由调用方保存 pending 缓冲并拼到下一帧。
  */
 const IAC = 0xff
@@ -75,8 +77,11 @@ export function parseEveTelnetFrame(
     if (cmd === WILL || cmd === DONT || cmd === DO || cmd === WONT) {
       if (i + 2 >= buf.length) break
       const opt = buf[i + 2]
-      if (cmd === WILL) reply(new Uint8Array([IAC, WONT, opt]))
-      else if (cmd === DO) reply(new Uint8Array([IAC, DONT, opt]))
+      // 接受对端协商：拒绝全部选项会让 vIOS 等设备停在协商阶段、不输出提示符
+      if (cmd === WILL) reply(new Uint8Array([IAC, DO, opt]))
+      else if (cmd === DO) reply(new Uint8Array([IAC, WILL, opt]))
+      else if (cmd === WONT) reply(new Uint8Array([IAC, DONT, opt]))
+      else reply(new Uint8Array([IAC, WONT, opt]))
       i += 3
       continue
     }

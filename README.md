@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.5** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.4.6** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.5）
+## 功能（v1.4.6）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
@@ -36,7 +36,7 @@
 - **右键节点卡片**：在拓扑画布右键节点弹出悬浮卡片，显示模板、类型、资源、接口数、控制台类型、启动配置等（不再展示镜像文件名），提供 **启动 / 停止 / 擦除配置 / 导出配置 / 打开控制台 / 抓包**；未选中节点时不再占用右侧常驻面板，画布获得完整宽度。
 - **实验说明**：EVE 自动写入的 `Image information：` 镜像列表不再显示；其他自定义实验说明仍显示在标题下方。
 - **擦除配置（Wipe）语义**：即 EVE 的 Wipe Node —— 停止节点并清除节点上已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），**不会修改实验的启动配置**；下次启动时若节点设置了启动配置则重新按配置加载，否则从镜像初始状态启动。操作前有二次确认并明确说明。
-- **控制台（仅独立窗口）**：默认只有无边框多标签独立控制台窗口，双击节点或右键卡片「打开控制台」打开；不再保留底部控制台。支持重连、多标签复用与拖拽换序、拖动窗口，最小化可收进右下角胶囊并一键还原；终端右键弹出「复制 / 粘贴 / 全部选中」。切换标签不会重建 VNC / RDP 会话，WebSocket 每 20 秒心跳、TCP 启用 keepalive，断线后可一键「重新连接」。Telnet 输入经白名单净化并回应必要的 Telnet 协商，避免 VPCS / 路由器乱码。
+- **控制台（仅独立窗口）**：默认只有无边框多标签独立控制台窗口，双击节点或右键卡片「打开控制台」打开；不再保留底部控制台。支持重连、多标签复用与拖拽换序、拖动窗口，最小化可收进右下角胶囊并一键还原；终端右键弹出「复制 / 粘贴 / 全部选中」。切换标签不会重建 VNC / RDP 会话，WebSocket 每 20 秒心跳、TCP 启用 keepalive，断线后可一键「重新连接」；支持 Ctrl+Tab / Ctrl+Shift+Tab 切换标签、Ctrl+1–9 直达第 n 个标签。Telnet 输入经白名单净化并回应必要的 Telnet 协商，避免 VPCS / 路由器乱码。
   - **Telnet**：xterm.js + 网络工程师风格厂商语法高亮。
   - **VNC**：Direct Console 下走本地 `127.0.0.1` WebSocket ↔ RFB TCP 透传；HTML5 Console 下走控制台票据 + `/console-ws` 原生 RFB 流经本地代理透传，noVNC 渲染，支持密码认证与自适应缩放。
   - **RDP**：EVE 7.4 `mode=guac` 控制台票据 + Guacamole 客户端，支持鼠标、键盘与自适应画面（实现参考本人开发的 EVE-NG Lab Exam，Caigou / NarakuEric，CC BY-NC-SA 4.0）。
@@ -49,9 +49,9 @@
   - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
   - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
   - 终端语法高亮：自动识别（默认）/ Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS / 关闭；切换后对后续输出立即生效。
-- **多窗口报文捕获（capture-agent 1.4.3）**：节点卡片「报文捕获」为所选节点打开专属捕获窗口，多个节点可同时捕获、分别移动到不同屏幕与收进右下角胶囊；画布工具栏「报文捕获」打开通用窗口：
+- **多窗口报文捕获（capture-agent 1.4.3）**：节点卡片「报文捕获」为所选节点打开专属捕获窗口，多个节点可同时捕获，新窗口自动错开位置避免互相覆盖、可分别移动到不同屏幕与收进右下角胶囊；画布工具栏「报文捕获」打开通用窗口：
   - 选择运行中的节点与接口 → 开始抓包：桌面端通过 EVE 登录 Cookie 调用 EVE 主机上的 `capture-agent`（`/api/capture-web/`），由它在节点接口对应的 tap 上运行 `tcpdump`；实时推送**完整报文**（每包线上字节，不再截断预览）。
-  - **BPF 抓包过滤器**：开始捕获前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），输入框旁的「帮助」按钮可打开 BPF 在线语法手册；agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；捕获期间锁定不可改。
+  - **BPF 抓包过滤器**：开始捕获前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），输入框旁的「帮助」按钮打开应用内 BPF 语法帮助（常用示例与协议 / 主机 / 端口 / 逻辑组合语法，点击即可填入，并可跳转 libpcap 官方手册）；agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；捕获期间锁定不可改。
   - **实时包列表**（虚拟滚动，最多保留最近 5000 条）与**实时速率**（`pkt/s` 与 `KB/s`）；支持暂停显示（抓包继续）、清空、跟随最新、停止抓包。
   - **Wireshark 风格显示过滤器**（实时筛选，可随时修改）：支持 `and / or / not`、`&& / || / !`、括号、`== != > < >= <= = ~ contains`，字段如 `tcp.port`、`tcp.dstport`、`ip.addr / ip.src / ip.dst`、`ipv6.addr`、`tcp.flags.syn`、`frame.len`、`vlan.id`、`arp.opcode`、`icmp.type`、`icmpv6.type`、`stp.root_id`、`lldp.system_name`、`dns.qry.name / dns.qry.type / dns.a / dns.cname`、`dhcp.option.dhcp / dhcp.option.hostname`、`http.request.method / http.request.uri / http.host / http.response.code`、`tls.handshake.type / tls.handshake.extensions_server_name` 等；协议关键字 `tcp/udp/icmp/icmpv6/arp/ip/ipv6/vlan/stp/rstp/mstp/pvst/dns/http/tls/dhcp/lldp/lacp/cdp/ospf/bgp/vrrp/gre/esp/ah/igmp/sctp/ntp/snmp/tftp/radius`；另有协议快捷筛选（全部 / TCP / UDP / ICMP / ARP / DNS / HTTP / TLS / IPv6）。语法错误时输入框标红并提示，不会误筛。
   - **深层协议树 + Hex 高亮**：选中报文在下方查看可折叠的分层协议树（每层字段、摘要、偏移）与十六进制 / ASCII；**点击任意带偏移的字段会在 Hex 中高亮对应字节**并滚动到可见位置，右上角显示所选字段内容，支持「复制 Hex」。
@@ -105,7 +105,7 @@ bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配
 npm install
 npm run dev        # 开发模式（electron-vite dev）
 npm run typecheck  # vue-tsc + tsc
-npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、流量活跃追踪、控制台语法高亮、更新验签/下载校验等 72 项
+npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、流量活跃追踪、控制台语法高亮、更新验签/下载校验等 73 项
 npm run build      # 类型检查 + 构建到 out/
 npm run preview    # 以构建产物启动
 npm run release    # 构建 Windows NSIS 安装版 + 生成并签名 updates/latest.json
