@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Edit, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Edit, Plus, QuestionFilled, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { errorMessage, unwrap } from '@/api'
+import { useUpdateStore } from '@/stores/update'
 import type { TrafficFilterInfo, TrafficFilterInput } from '@shared/types'
+
+const update = useUpdateStore()
+const bpfHelpUrl = 'https://www.tcpdump.org/manpages/pcap-filter.7.html'
+
+function openBpfHelp(): void {
+  void update.openExternal(bpfHelpUrl)
+}
 
 const props = defineProps<{ modelValue: boolean; labPath: string }>()
 const emit = defineEmits<{
@@ -92,6 +100,8 @@ async function remove(item: TrafficFilterInfo): Promise<void> {
   }
   try {
     await unwrap(window.eve.traffic.deleteFilter(props.labPath, item.uuid))
+    // 同步 EVE 侧已激活规则集，避免被删除的规则继续通过 /traffic-ws 推送旧命中
+    await window.eve.traffic.activateFilters(props.labPath).catch(() => undefined)
     if (editingUuid.value === item.uuid) resetForm()
     await load()
     emit('changed')
@@ -136,6 +146,9 @@ watch(visible, (open) => {
           size="small"
           placeholder="BPF 或显示过滤表达式：icmp、tcp port 179、host 12.1.1.1"
         />
+        <el-tooltip content="打开 BPF / libpcap 过滤语法在线帮助" placement="top">
+          <el-button text size="small" :icon="QuestionFilled" @click="openBpfHelp">帮助</el-button>
+        </el-tooltip>
         <el-input v-model="form.title" size="small" placeholder="名称（可选）" style="width: 150px" />
         <el-color-picker v-model="form.color" size="small" />
         <el-checkbox v-model="form.enabled" size="small">启用</el-checkbox>

@@ -197,6 +197,10 @@ export const useTrafficStore = defineStore('traffic', {
         offMatches()
         offMatches = null
       }
+      // 重新同步前清空旧命中与动态流，避免已删除/修改的规则继续驱动线缆流光
+      this.matches = []
+      captureFlows.clear()
+      this.version += 1
       const workspace = useWorkspaceStore()
       if (!this.enabled || !workspace.labPath) {
         await window.eve.traffic.stop().catch(() => undefined)

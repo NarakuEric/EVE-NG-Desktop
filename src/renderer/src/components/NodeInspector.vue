@@ -202,7 +202,7 @@ async function openConsole(): Promise<void> {
           打开控制台
         </el-button>
         <el-button :icon="Aim" :disabled="node.status !== 2" title="为该节点单独打开报文捕获窗口" @click="openCapture">
-          新建报文捕获
+          报文捕获
         </el-button>
         <el-button
           :icon="Download"

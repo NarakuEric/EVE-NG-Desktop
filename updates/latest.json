@@ -1,11 +1,11 @@
 {
-  "version": "1.4.3",
-  "buildId": "1.4.3+20270101-0711",
-  "builtAt": "2026-12-31T23:12:24.874Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.3.exe",
-  "size": 98046432,
-  "sha512": "3779bb2f19d18f60ccc873c9dc596b702e56b534c94fa4df784da533e053f51140ab37fbeed5e65dec24a2b6ffdbae81aec621d7963f9fdf3f9989548d61af4c",
-  "notes": "新增 BPF 在线帮助，并补齐致谢链接与文案细节。\n\n- **BPF 在线帮助**：报文捕获窗口 BPF 输入框旁新增「帮助」按钮，一键打开 libpcap 官方 `pcap-filter` 过滤语法手册。\n- **致谢可点击链接**：关于面板中「EVE-NG Pro助手」链接更新为 `https://blog.wamoyu.com/3FIMJJaW`，「Emulatedlab 论坛」保持 `https://www.emulatedlab.com/forum.php`；同步更新 `NOTICE` 与 `THIRD-PARTY-NOTICES.md`。\n- **文案清理**：删除致谢中多余的「（eml 论坛）」括号表述，统一 README 中「报文捕获」措辞。",
+  "version": "1.4.4",
+  "buildId": "1.4.4+20270101-0945",
+  "builtAt": "2027-01-01T01:46:54.820Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.4.exe",
+  "size": 98047094,
+  "sha512": "870d9fc9e2199514435c4666c9eb3ecffde7fc86cb810863a65c93179474248803a65b00ce38629af1716371602a9ffc35f4b116da688bbb1f51a391a6c67fd6",
+  "notes": "修正删除过滤规则后流光残留，补齐 BPF 帮助入口并统一按钮文案。\n\n- **删除规则立即清流光**：规则变更后同步清空旧命中与动态流，删除时同步 EVE 侧已激活规则集；EVE `/traffic-ws` 推送空命中时也会立即清除画布流光。\n- **BPF 在线帮助入口**：除报文捕获窗口外，流量过滤规则对话框的表达式输入框旁也提供「帮助」按钮，打开 libpcap 官方 BPF 语法手册。\n- **按钮文案**：节点卡片按钮由「新建报文捕获」简化为「报文捕获」。",
   "keyId": "narakueric-2027-01",
-  "signature": "KKljcW8EwJfNZ26odPsUzDdn2IGEGEtlDTDKVFB5Xsvm5eEBQYQRA0BKrzLLH/gS0JkawvAHfhb68zm/UKS5AQ=="
+  "signature": "5Fg0kxg8lM8BaXGX9ImpB5Y5RTIJ0qVoPmmwkNqgHxMqEaRMn+NfBNe5r07OBPYsdBxqS6aljUigd9ceH/JGAg=="
 }

@@ -60,12 +60,13 @@ try {
   await frame.locator('#world .topology-node[data-node-id="1"]').click({ button: 'right' })
   await page.waitForSelector('.inspector-floating')
   const cardText = await page.locator('.inspector-floating').innerText()
-  assert(cardText.includes('新建报文捕获'), '节点卡片按钮未改为「新建报文捕获」')
+  assert(cardText.includes('报文捕获'), '节点卡片缺少「报文捕获」按钮')
+  assert(!cardText.includes('新建报文捕获'), '节点卡片仍显示多余的「新建」二字')
   assert(!cardText.includes('以太网口'), '节点卡片仍显示接口行数')
-  log('节点卡片「新建报文捕获」：通过')
+  log('节点卡片「报文捕获」：通过')
 
   // 2) 每个节点独立抓包窗口：AR1 与 AR2 同时打开
-  await page.locator('.inspector-floating .el-button', { hasText: '新建报文捕获' }).click()
+  await page.locator('.inspector-floating .el-button', { hasText: '报文捕获' }).click()
   await sleep(1400)
   const cap1 = app.windows().find((w) => w !== page)
   assert(cap1, 'AR1 抓包窗口未打开')
@@ -77,7 +78,7 @@ try {
 
   await frame.locator('#world .topology-node[data-node-id="2"]').click({ button: 'right' })
   await page.waitForSelector('.inspector-floating')
-  await page.locator('.inspector-floating .el-button', { hasText: '新建报文捕获' }).click()
+  await page.locator('.inspector-floating .el-button', { hasText: '报文捕获' }).click()
   await sleep(1400)
   const cap2 = app.windows().find((w) => w !== page && w !== cap1)
   assert(cap2, 'AR2 抓包窗口未打开')

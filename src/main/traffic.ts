@@ -79,7 +79,12 @@ export class TrafficManager {
           }>
         }
         const rows = msg.traffic_matches
-        if (!Array.isArray(rows) || !rows.length) return
+        if (!Array.isArray(rows)) return
+        // EVE 推送空命中（规则删除或超时）时同步清空画布流光
+        if (!rows.length) {
+          this.owner?.send('traffic:matches', [])
+          return
+        }
         const matches: TrafficMatch[] = []
         for (const r of rows) {
           const nodeId = Number(r.src_node_id)
