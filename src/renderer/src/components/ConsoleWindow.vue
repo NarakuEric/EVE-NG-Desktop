@@ -57,7 +57,8 @@ function bindPane(tabId: string, el: Element | ComponentPublicInstance | null): 
 }
 
 function isTerminal(tab: TabState): boolean {
-  return tab.transport !== 'vnc' && tab.transport !== 'rdp'
+  if (tab.transport) return tab.transport !== 'vnc' && tab.transport !== 'rdp'
+  return tab.kind !== 'vnc' && tab.kind !== 'rdp'
 }
 
 function ensureTerminal(tab: TabState): void {
@@ -143,6 +144,8 @@ async function connectTab(tab: TabState): Promise<void> {
   }
   tab.status = 'connecting'
   tab.errorText = ''
+  // 清空旧通道地址，让 VNC / RDP 视图卸载旧连接，拿到新代理地址后重建
+  tab.connectUrl = ''
   const res = await window.eve.console.open(
     {
       nodeId: tab.nodeId,
@@ -184,6 +187,7 @@ async function connectTab(tab: TabState): Promise<void> {
 
 function activate(tabId: string): void {
   if (!tabs.value.some((tab) => tab.tabId === tabId)) return
+  hideContextMenu()
   activeTabId.value = tabId
   void nextTick(() => {
     fitTab(tabId)
@@ -196,6 +200,70 @@ function reconnect(tabId: string): void {
   if (!tab || tab.status === 'connecting') return
   terms.get(tabId)?.term.write('\r\n\x1b[38;5;245m[正在重新连接…]\x1b[0m\r\n')
   void connectTab(tab)
+}
+
+// ---------- 标签拖拽换序 ----------
+const dragTabId = ref('')
+const dragOverIndex = ref(-1)
+const dragOverAfter = ref(false)
+
+function resetDragState(): void {
+  dragTabId.value = ''
+  dragOverIndex.value = -1
+  dragOverAfter.value = false
+}
+
+function onTabDragStart(event: DragEvent, tabId: string): void {
+  dragTabId.value = tabId
+  hideContextMenu()
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', tabId)
+  }
+}
+
+function isAfterMidpoint(event: DragEvent, index: number): boolean {
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return false
+  const rect = el.getBoundingClientRect()
+  return event.clientX > rect.left + rect.width / 2
+}
+
+function onTabDragOver(event: DragEvent, index: number): void {
+  if (!dragTabId.value) return
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  dragOverIndex.value = index
+  dragOverAfter.value = isAfterMidpoint(event, index)
+}
+
+function onTabDrop(event: DragEvent, index: number): void {
+  const tabId = dragTabId.value
+  const after = isAfterMidpoint(event, index)
+  resetDragState()
+  if (!tabId) return
+  const from = tabs.value.findIndex((tab) => tab.tabId === tabId)
+  if (from < 0) return
+  // 先按「插入到目标标签之前/之后」得到最终下标，再扣除被拖走元素造成的前移
+  let target = index + (after ? 1 : 0)
+  if (from < target) target -= 1
+  target = Math.max(0, Math.min(tabs.value.length - 1, target))
+  if (target !== from) void moveTabTo(tabId, target)
+}
+
+async function moveTabTo(tabId: string, toIndex: number): Promise<void> {
+  const from = tabs.value.findIndex((tab) => tab.tabId === tabId)
+  if (from < 0) return
+  // 先本地更新顺序，避免等待主进程往返造成闪烁
+  const next = [...tabs.value]
+  const [moved] = next.splice(from, 1)
+  next.splice(toIndex, 0, moved)
+  tabs.value = next
+  try {
+    const updated = await window.eve.windowConsole.moveTab(tabId, toIndex)
+    if (!disposed) await applyTabs(updated)
+  } catch {
+    /* 主进程同步失败时保留本地顺序 */
+  }
 }
 
 async function applyTabs(list: DetachedConsoleTab[], focusTabId?: string | null): Promise<void> {
@@ -292,8 +360,8 @@ const contextMenu = reactive<{ visible: boolean; x: number; y: number; tabId: st
 
 function onTermContextMenu(event: MouseEvent, tabId: string): void {
   event.preventDefault()
-  contextMenu.x = Math.min(event.clientX, window.innerWidth - 150)
-  contextMenu.y = Math.min(event.clientY, window.innerHeight - 130)
+  contextMenu.x = Math.max(4, Math.min(event.clientX, window.innerWidth - 148))
+  contextMenu.y = Math.max(4, Math.min(event.clientY, window.innerHeight - 122))
   contextMenu.tabId = tabId
   contextMenu.visible = true
 }
@@ -383,6 +451,7 @@ onMounted(async () => {
   })
   window.addEventListener('resize', onResize)
   document.addEventListener('click', hideContextMenu)
+  document.addEventListener('contextmenu', hideContextMenu, true)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') hideContextMenu()
   })
@@ -414,13 +483,25 @@ onBeforeUnmount(() => {
       </div>
       <div class="cw-tabs" role="tablist" aria-label="窗口控制台标签">
         <el-button
-          v-for="tab in tabs"
+          v-for="(tab, index) in tabs"
           :key="tab.tabId"
           class="cw-tab"
-          :class="{ active: tab.tabId === activeTabId, closed: tab.status === 'closed' }"
+          :class="{
+            active: tab.tabId === activeTabId,
+            closed: tab.status === 'closed',
+            dragging: dragTabId === tab.tabId,
+            'drop-before': dragOverIndex === index && !dragOverAfter,
+            'drop-after': dragOverIndex === index && dragOverAfter
+          }"
           role="tab"
           :aria-selected="tab.tabId === activeTabId"
           :title="tab.nodeName"
+          draggable="true"
+          @dragstart="onTabDragStart($event, tab.tabId)"
+          @dragover.prevent="onTabDragOver($event, index)"
+          @dragenter.prevent
+          @drop.prevent="onTabDrop($event, index)"
+          @dragend="resetDragState"
           @click="activate(tab.tabId)"
         >
           <i class="tab-dot" :class="tab.status"></i>
@@ -465,14 +546,16 @@ onBeforeUnmount(() => {
         class="cw-pane"
       >
         <VncView
-          v-if="tab.transport === 'vnc' && tab.tabId === activeTabId && tab.connectUrl"
+          v-if="tab.transport === 'vnc' && tab.connectUrl"
           :url="tab.connectUrl"
           :node-name="tab.nodeName"
+          @reconnect="reconnect(tab.tabId)"
         />
         <GuacView
-          v-else-if="tab.transport === 'rdp' && tab.tabId === activeTabId && tab.connectUrl"
+          v-else-if="tab.transport === 'rdp' && tab.connectUrl"
           :url="tab.connectUrl"
           :node-name="tab.nodeName"
+          @reconnect="reconnect(tab.tabId)"
         />
         <div
           v-else-if="isTerminal(tab)"
@@ -480,7 +563,7 @@ onBeforeUnmount(() => {
           class="cw-term"
           @contextmenu="onTermContextMenu($event, tab.tabId)"
         ></div>
-        <div v-if="tab.status !== 'connected' && isTerminal(tab)" class="cw-overlay">
+        <div v-if="tab.status !== 'connected'" class="cw-overlay">
           <span v-if="tab.status === 'connecting'" class="cw-spinner" aria-hidden="true"></span>
           <p class="ellipsis">
             {{ tab.status === 'connecting' ? '正在连接节点控制台…' : (tab.errorText || '连接已断开') }}
@@ -658,6 +741,32 @@ onBeforeUnmount(() => {
     text-decoration: line-through;
     text-decoration-color: rgba(248, 113, 113, 0.6);
   }
+
+  &.dragging {
+    opacity: 0.5;
+  }
+
+  &.drop-before::before,
+  &.drop-after::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--console-accent);
+    box-shadow: 0 0 6px var(--console-accent);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  &.drop-before::before {
+    left: -3px;
+  }
+
+  &.drop-after::before {
+    right: -3px;
+  }
 }
 
 .cw-empty-tab {
@@ -789,6 +898,48 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: #6d84a5;
   text-align: center;
+}
+
+.term-menu {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 132px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--console-panel, #131e33);
+  border: 1px solid rgba(148, 178, 214, 0.24);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(12px);
+  user-select: none;
+
+  .el-button {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    width: 100%;
+    height: 30px;
+    margin: 0 !important;
+    padding: 0 10px !important;
+    border: 0 !important;
+    border-radius: 7px;
+    background: transparent !important;
+    color: #cbd9ec !important;
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: left;
+
+    & + .el-button {
+      margin-left: 0 !important;
+    }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.09) !important;
+      color: #ffffff !important;
+    }
+  }
 }
 
 @keyframes spin {

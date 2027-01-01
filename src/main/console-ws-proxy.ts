@@ -11,7 +11,14 @@ import WebSocket, { WebSocketServer } from 'ws'
 export class ConsoleWsProxyManager {
   private servers = new Map<string, { wss: WebSocketServer; close: () => void }>()
 
-  async open(upstreamUrl: string): Promise<{ ok: true; url: string; id: string } | { ok: false; error: string }> {
+  /**
+   * @param protocol 上游子协议：RDP 走 Guacamole（'guacamole'）；
+   *                 VNC / telnet 与 EVE 网页端一致，不带子协议（null）。
+   */
+  async open(
+    upstreamUrl: string,
+    protocol: string | null = 'guacamole'
+  ): Promise<{ ok: true; url: string; id: string } | { ok: false; error: string }> {
     if (!/^wss?:\/\//i.test(upstreamUrl)) return { ok: false, error: '控制台通道地址无效' }
     const token = randomBytes(16).toString('hex')
     const id = randomBytes(8).toString('hex')
@@ -63,10 +70,29 @@ export class ConsoleWsProxyManager {
       }
       downstream = client
       const isTls = upstreamUrl.startsWith('wss:')
-      upstream = new WebSocket(upstreamUrl, 'guacamole', {
+      const wsOptions = {
         handshakeTimeout: 15000,
         agent: isTls ? new https.Agent({ rejectUnauthorized: false }) : undefined
-      })
+      }
+      upstream = protocol
+        ? new WebSocket(upstreamUrl, protocol, wsOptions)
+        : new WebSocket(upstreamUrl, wsOptions)
+      // 定时发送 WebSocket ping：让反向代理 / NAT 与 EVE 保持活跃，避免空闲断开 RDP / VNC
+      const heartbeat = setInterval(() => {
+        if (upstream?.readyState === WebSocket.OPEN) {
+          try {
+            upstream.ping()
+          } catch {
+            /* 忽略心跳发送失败 */
+          }
+        }
+      }, 20000)
+      heartbeat.unref?.()
+      const stopHeartbeat = (): void => clearInterval(heartbeat)
+      upstream.on('close', stopHeartbeat)
+      client.on('close', stopHeartbeat)
+      upstream.on('error', stopHeartbeat)
+      client.on('error', stopHeartbeat)
 
       type Frame = { data: Buffer; isBinary: boolean }
       const relay = (from: WebSocket, to: WebSocket, pending: Frame[]): void => {
@@ -97,7 +123,7 @@ export class ConsoleWsProxyManager {
 
       upstream.on('error', (err) => {
         try {
-          if (client.readyState === WebSocket.OPEN) {
+          if (protocol === 'guacamole' && client.readyState === WebSocket.OPEN) {
             // 发送标准 Guacamole error 指令，让客户端 onerror 显示具体原因
             const detail = err.message.replace(/[;,]/g, ' ')
             client.send(`4.error,512;${detail};`)

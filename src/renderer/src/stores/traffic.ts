@@ -1,5 +1,10 @@
 import { defineStore } from 'pinia'
-import { mapTrafficMatches, type TrafficFlow, type TrafficMatchLike } from '@shared/traffic-map'
+import {
+  createTrafficActivityTracker,
+  mapTrafficMatches,
+  type TrafficFlow,
+  type TrafficMatchLike
+} from '@shared/traffic-map'
 import type { ParsedPacket } from '@shared/packet-core'
 import type { EveTopoLink } from '@shared/types'
 import { useWorkspaceStore } from './workspace'
@@ -7,6 +12,29 @@ import { useWorkspaceStore } from './workspace'
 const STORAGE_KEY = 'eve-desktop.trafficFlow.v1'
 let offMatches: (() => void) | null = null
 let decayTimer: ReturnType<typeof setInterval> | null = null
+/** EVE 过滤规则命中追踪：计数不再增长后 TTL 到期自动移除流光 */
+const matchTracker = createTrafficActivityTracker(2500)
+let matchExpiryTimer: ReturnType<typeof setTimeout> | null = null
+let matchSignature = ''
+
+function signatureOf(matches: TrafficMatchLike[]): string {
+  return matches
+    .map((m) =>
+      [
+        m.nodeId,
+        m.ifaceId,
+        m.filters.map((f) => `${f.uuid}:${f.packets}:${f.bytes}:${f.color}:${f.title}`).join(',')
+      ].join('|')
+    )
+    .join(';')
+}
+
+function stopMatchExpiry(): void {
+  if (matchExpiryTimer) {
+    clearTimeout(matchExpiryTimer)
+    matchExpiryTimer = null
+  }
+}
 
 interface CaptureFlowEntry {
   flow: TrafficFlow
@@ -121,6 +149,35 @@ export const useTrafficStore = defineStore('traffic', {
     }
   },
   actions: {
+    /** 安排下一次命中过期检查：到期后从 matches 移除过期项并触发内核重绘 */
+    scheduleMatchExpiry(): void {
+      stopMatchExpiry()
+      const next = matchTracker.nextExpiry()
+      if (next === null) return
+      const delay = Math.max(40, next - Date.now() + 20)
+      matchExpiryTimer = setTimeout(() => {
+        matchExpiryTimer = null
+        const active = matchTracker.active()
+        const sig = signatureOf(active)
+        if (sig !== matchSignature) {
+          matchSignature = sig
+          this.matches = active
+          this.version += 1
+        }
+        this.scheduleMatchExpiry()
+      }, delay)
+    },
+    /** 处理 EVE /traffic-ws 推送：只有命中计数继续增长才视为「报文仍在传递」 */
+    applyEveMatches(matches: TrafficMatchLike[]): void {
+      const active = matchTracker.push(matches)
+      const sig = signatureOf(active)
+      if (sig !== matchSignature) {
+        matchSignature = sig
+        this.matches = active
+        this.version += 1
+      }
+      this.scheduleMatchExpiry()
+    },
     /** 应用内抓包每收到一帧即调用，驱动对应线缆的流向动画 */
     onCapturedPacket(nodeId: number, ifaceId: number, parsed: ParsedPacket): void {
       if (!this.enabled) return
@@ -198,6 +255,9 @@ export const useTrafficStore = defineStore('traffic', {
         offMatches = null
       }
       // 重新同步前清空旧命中与动态流，避免已删除/修改的规则继续驱动线缆流光
+      stopMatchExpiry()
+      matchTracker.clear()
+      matchSignature = ''
       this.matches = []
       captureFlows.clear()
       this.version += 1
@@ -211,8 +271,7 @@ export const useTrafficStore = defineStore('traffic', {
         return
       }
       offMatches = window.eve.traffic.onMatches((matches) => {
-        this.matches = matches
-        this.version += 1
+        this.applyEveMatches(matches)
       })
       await window.eve
         .traffic.start(workspace.snapshot?.meta?.id ? { labId: String(workspace.snapshot.meta.id) } : undefined)
@@ -250,6 +309,9 @@ export const useTrafficStore = defineStore('traffic', {
     dispose(): void {
       offMatches?.()
       offMatches = null
+      stopMatchExpiry()
+      matchTracker.clear()
+      matchSignature = ''
       if (decayTimer) clearInterval(decayTimer)
       decayTimer = null
       captureFlows.clear()

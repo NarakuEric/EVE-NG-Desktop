@@ -588,6 +588,7 @@ export interface EveBridge {
   windowConsole: {
     list: () => Promise<DetachedConsoleTab[]>
     removeTab: (tabId: string) => Promise<DetachedConsoleTab[]>
+    moveTab: (tabId: string, toIndex: number) => Promise<DetachedConsoleTab[]>
     minimizeToCapsule: () => Promise<ApiResult<boolean>>
     restore: () => Promise<ApiResult<boolean>>
     onTabs: (cb: (state: DetachedTabsState) => void) => () => void

@@ -10,10 +10,113 @@ export interface TrafficFlow {
   packets: number
 }
 
+export interface TrafficMatchHit {
+  uuid: string
+  packets: number
+  bytes: number
+  color: string
+  title: string
+}
+
 export interface TrafficMatchLike {
   nodeId: number
   ifaceId: string
-  filters: { uuid: string; packets: number; bytes: number; color: string; title: string }[]
+  filters: TrafficMatchHit[]
+}
+
+export interface TrafficActivityTracker {
+  /** 接收 EVE 推送的命中快照：只有计数继续增长才刷新活跃时间 */
+  push(matches: TrafficMatchLike[], now?: number): TrafficMatchLike[]
+  /** 当前仍处于传输中的命中（超过 TTL 无增长自动消失） */
+  active(now?: number): TrafficMatchLike[]
+  /** 下一次过期时间戳；没有活跃命中时返回 null */
+  nextExpiry(now?: number): number | null
+  clear(): void
+}
+
+/**
+ * EVE /traffic-ws 会持续推送过滤规则的累计命中（计数不再增长后仍保留一段时间）。
+ * 逐帧比较 packets/bytes 计数：只有计数增加才视为「报文仍在传递」并续期，
+ * 否则 TTL 到期后自动从流光数据中移除，使线缆流光随报文结束而停止。
+ */
+export function createTrafficActivityTracker(ttlMs = 2200): TrafficActivityTracker {
+  const last = new Map<string, { packets: number; bytes: number }>()
+  const live = new Map<string, { nodeId: number; ifaceId: string; hit: TrafficMatchHit; at: number }>()
+
+  const keyOf = (nodeId: number, ifaceId: string, uuid: string): string =>
+    `${nodeId}|${ifaceId}|${uuid}`
+
+  const prune = (now: number): void => {
+    for (const [key, entry] of live) {
+      if (now - entry.at >= ttlMs) live.delete(key)
+    }
+  }
+
+  const active = (now = Date.now()): TrafficMatchLike[] => {
+    prune(now)
+    const grouped = new Map<string, TrafficMatchLike>()
+    for (const entry of live.values()) {
+      const groupKey = `${entry.nodeId}|${entry.ifaceId}`
+      let row = grouped.get(groupKey)
+      if (!row) {
+        row = { nodeId: entry.nodeId, ifaceId: entry.ifaceId, filters: [] }
+        grouped.set(groupKey, row)
+      }
+      row.filters.push({ ...entry.hit })
+    }
+    return [...grouped.values()]
+  }
+
+  return {
+    push(matches, now = Date.now()) {
+      for (const match of matches) {
+        const nodeId = Number(match.nodeId)
+        const ifaceId = String(match.ifaceId ?? '')
+        for (const hit of match.filters) {
+          if (!hit?.uuid) continue
+          const key = keyOf(nodeId, ifaceId, hit.uuid)
+          const packets = Number(hit.packets) || 0
+          const bytes = Number(hit.bytes) || 0
+          const prev = last.get(key)
+          // 计数增长才算发生了新的报文传输；首次快照里为 0 的命中不算活跃
+          const moved = packets > 0 || bytes > 0
+          const grew = prev ? packets > prev.packets || bytes > prev.bytes : moved
+          // 规则重新激活 / 计数重置（变小）且仍有计数时，按新传输处理
+          const reset = !!prev && (packets < prev.packets || bytes < prev.bytes) && moved
+          if (grew || reset) {
+            live.set(key, {
+              nodeId,
+              ifaceId,
+              hit: {
+                uuid: hit.uuid,
+                packets,
+                bytes,
+                color: String(hit.color ?? ''),
+                title: String(hit.title ?? '')
+              },
+              at: now
+            })
+          }
+          last.set(key, { packets, bytes })
+        }
+      }
+      return active(now)
+    },
+    active,
+    nextExpiry(now = Date.now()) {
+      prune(now)
+      let next: number | null = null
+      for (const entry of live.values()) {
+        const at = entry.at + ttlMs
+        if (next === null || at < next) next = at
+      }
+      return next
+    },
+    clear() {
+      last.clear()
+      live.clear()
+    }
+  }
 }
 
 function nodeRefId(ref: unknown): number {

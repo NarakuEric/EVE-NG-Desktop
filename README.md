@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.4** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.4.5** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.4）
+## 功能（v1.4.5）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
@@ -36,15 +36,15 @@
 - **右键节点卡片**：在拓扑画布右键节点弹出悬浮卡片，显示模板、类型、资源、接口数、控制台类型、启动配置等（不再展示镜像文件名），提供 **启动 / 停止 / 擦除配置 / 导出配置 / 打开控制台 / 抓包**；未选中节点时不再占用右侧常驻面板，画布获得完整宽度。
 - **实验说明**：EVE 自动写入的 `Image information：` 镜像列表不再显示；其他自定义实验说明仍显示在标题下方。
 - **擦除配置（Wipe）语义**：即 EVE 的 Wipe Node —— 停止节点并清除节点上已保存的配置与运行数据（startup-config、NVRAM、VLAN 等），**不会修改实验的启动配置**；下次启动时若节点设置了启动配置则重新按配置加载，否则从镜像初始状态启动。操作前有二次确认并明确说明。
-- **控制台（仅独立窗口）**：默认只有无边框多标签独立控制台窗口，双击节点或右键卡片「打开控制台」打开；不再保留底部控制台。支持重连、多标签复用、拖动窗口，最小化可收进右下角胶囊并一键还原；终端右键弹出「复制 / 粘贴 / 全部选中」。Telnet 输入经白名单净化并回应必要的 Telnet 协商，避免 VPCS / 路由器乱码。
+- **控制台（仅独立窗口）**：默认只有无边框多标签独立控制台窗口，双击节点或右键卡片「打开控制台」打开；不再保留底部控制台。支持重连、多标签复用与拖拽换序、拖动窗口，最小化可收进右下角胶囊并一键还原；终端右键弹出「复制 / 粘贴 / 全部选中」。切换标签不会重建 VNC / RDP 会话，WebSocket 每 20 秒心跳、TCP 启用 keepalive，断线后可一键「重新连接」。Telnet 输入经白名单净化并回应必要的 Telnet 协商，避免 VPCS / 路由器乱码。
   - **Telnet**：xterm.js + 网络工程师风格厂商语法高亮。
-  - **VNC**：本地 `127.0.0.1` WebSocket ↔ RFB TCP 透传 + noVNC，支持密码认证与自适应缩放。
+  - **VNC**：Direct Console 下走本地 `127.0.0.1` WebSocket ↔ RFB TCP 透传；HTML5 Console 下走控制台票据 + `/console-ws` 原生 RFB 流经本地代理透传，noVNC 渲染，支持密码认证与自适应缩放。
   - **RDP**：EVE 7.4 `mode=guac` 控制台票据 + Guacamole 客户端，支持鼠标、键盘与自适应画面（实现参考本人开发的 EVE-NG Lab Exam，Caigou / NarakuEric，CC BY-NC-SA 4.0）。
 - **终端语法高亮（网络工程师风格）**：自动识别或手动指定 **Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS**，对配置与命令输出着色：提示符（主机名 / 模式）、配置关键字、接口名（GigabitEthernet / Vlanif / Eth-Trunk / ge- / xe- / s / pos 等）、IPv4 / IPv6 与掩码、MAC 地址、数字（VLAN / AS / 开销）、`description` 文本、`!` / `#` 注释、`no` / `undo` / `shutdown`、错误信息、`up/down` 等状态词。识别依据节点镜像名提示 + 实际输出中的提示符与命令特征；可在外观面板切换为指定厂商或关闭。
-- **窗口控制台（多标签）**：底部控制台右上角「弹出为独立窗口」会把节点加入同一个无边框深色独立窗口的标签栏；**按住标题栏 / 标签栏空白处可拖动窗口**（标签与按钮不拦截拖动），标题栏上可「停靠回主窗口底栏」，把当前标签送回底部控制台继续使用。窗口内可多标签切换、关闭单个标签、重连、最小化/关闭；同一节点已打开时聚焦已有标签，不重复开；关闭最后一个标签时窗口自动关闭。
+- **窗口控制台（多标签）**：节点会加入同一个无边框深色独立窗口的标签栏；**按住标题栏 / 标签栏空白处可拖动窗口**（标签与按钮不拦截拖动），标签可拖拽换序（拖到目标标签前 / 后释放即可重排）。窗口内可多标签切换、关闭单个标签、重连、最小化/关闭；同一节点已打开时聚焦已有标签，不重复开；关闭最后一个标签时窗口自动关闭。
 - **控制台模式**（随连接配置保存，**只在登录页选择**；顶栏与外观面板不再提供切换）：
   - **Direct Console**：直接连接节点 `telnet://host:port`（默认，适用于自托管 EVE）。
-  - **HTML5 Console**：通过 `POST /api/labs/{lab}/nodes/{id}/console/ticket` 申请一次性票据，再连接 EVE `/console-ws?ticket=…`（`sat>0` 走 `/sat/{sat}/console-ws`），按 EVE 7.4 的二进制帧协议解析并回应 Telnet 协商；适用于只开放网页 H5 终端的服务器。VNC / RDP 节点走各自的图形通道，不受该模式限制。
+  - **HTML5 Console**：通过 `POST /api/labs/{lab}/nodes/{id}/console/ticket` 申请一次性票据，再连接 EVE `/console-ws?ticket=…`（`sat>0` 走 `/sat/{sat}/console-ws`），按 EVE 7.4 的二进制帧协议解析并回应 Telnet 协商；适用于只开放网页 H5 终端的服务器。同一通道也承载 VNC（原生 RFB 字节流，经本地代理转发）与 RDP（Guacamole 票据）；Direct Console 下 VNC 连接节点 RFB 端口、RDP 仍走 Guacamole 票据。
 - **外观与字体**：顶栏画笔按钮打开「外观与字体」，即时生效并保存在本机（不包含控制台模式）：
   - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
   - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
@@ -105,7 +105,7 @@ bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配
 npm install
 npm run dev        # 开发模式（electron-vite dev）
 npm run typecheck  # vue-tsc + tsc
-npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、控制台语法高亮、更新验签/下载校验等 61 项
+npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、流量活跃追踪、控制台语法高亮、更新验签/下载校验等 72 项
 npm run build      # 类型检查 + 构建到 out/
 npm run preview    # 以构建产物启动
 npm run release    # 构建 Windows NSIS 安装版 + 生成并签名 updates/latest.json
@@ -178,7 +178,7 @@ EVE-NG Desktop/
 
 ## 已知限制
 
-- 图形控制台支持 VNC（noVNC）与 RDP（Guacamole，EVE 7.4 H5 票据）；Spice 等其他控制台仍需外部客户端。
+- 图形控制台支持 VNC（noVNC，Direct 走 RFB 端口 / HTML5 走控制台票据）与 RDP（Guacamole，EVE 7.4 H5 票据）；Spice 等其他控制台仍需外部客户端。
 - 逻辑拓扑为本机图片库：本机导入的图片没有 EVE 的 `<area>` 热点映射（仅「从 EVE 导入」的图片保留热点；热点支持 circle / rect / poly，`{{NODE<id>}}` 映射节点）。本机图片保存在 Electron userData 目录，清理应用数据或换机器会丢失。
 - 拖动节点/网络依赖 EVE 网页端未公开的写位置接口（Pro 7.4 实测可用）；若账号只有只读权限或接口在其它版本变化，写回会失败并弹出错误提示、自动回滚；可点击拓扑工具栏「锁定」避免误拖。EVE 网页端不会自动推送位置变化，需要在浏览器里刷新实验。
 - 外观（主题 / 字体 / 字号）保存在本机 Local Storage；界面字体依赖系统已安装对应字体，缺失时按 CSS 回退。

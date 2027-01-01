@@ -2,6 +2,9 @@
  * 生成 EVE-NG Desktop 应用图标（build/icon.ico + build/icon.png）。
  * 纯 Node 实现（zlib + 手写 PNG/ICO），不依赖 ImageMagick / Pillow。
  *
+ * 设计：简约扁平风——浅蓝圆角方块 + 深蓝「终端窗口」图形（窗口框 + 标题栏 + >_ 提示符），
+ * 不使用任何渐变 / 光晕 / 阴影。
+ *
  *   node scripts/gen-icon.mjs
  */
 import { deflateSync } from 'node:zlib'
@@ -21,14 +24,8 @@ function smoothstep(edge0, edge1, x) {
   const t = clamp((x - edge0) / (edge1 - edge0))
   return t * t * (3 - 2 * t)
 }
-function mix(a, b, t) {
-  return a + (b - a) * t
-}
-function mixColor(a, b, t) {
-  return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
-}
 function over(dst, src) {
-  // dst/src: [r,g,b,a] 0..255 / 0..1；returns composited [r,g,b,a]
+  // dst/src: [r,g,b,a] 0..255 / 0..1；返回合成后的 [r,g,b,a]
   const sa = src[3]
   const da = dst[3]
   const outA = sa + da * (1 - sa)
@@ -61,53 +58,33 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + vx * t), py - (ay + vy * t))
 }
 
-// 多边形有符号距离（inside < 0）
-function polygonSdf(px, py, pts) {
-  let d = Infinity
-  let sign = 1
-  for (let i = 0; i < pts.length; i += 1) {
-    const a = pts[i]
-    const b = pts[(i + 1) % pts.length]
-    const ex = b[0] - a[0]
-    const ey = b[1] - a[1]
-    const wx = px - a[0]
-    const wy = py - a[1]
-    const t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey || 1))
-    const bx = wx - ex * t
-    const by = wy - ey * t
-    d = Math.min(d, bx * bx + by * by)
-    const c1 = py >= a[1]
-    const c2 = py < b[1]
-    const c3 = ex * wy > ey * wx
-    if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) sign = -sign
-  }
-  return sign * Math.sqrt(d)
-}
-
 // 在 512 画布上绘制，返回 RGBA buffer
 function renderIcon(SIZE = 512) {
   const buf = new Float64Array(SIZE * SIZE * 4)
-  const hexPointsUnit = [
-    [0.5, 0.085],
-    [0.865, 0.292],
-    [0.865, 0.708],
-    [0.5, 0.915],
-    [0.135, 0.708],
-    [0.135, 0.292]
+  const U = (v) => v * SIZE
+
+  const TILE = [234, 242, 255] // #EAF2FF 浅蓝底
+  const EDGE = [169, 199, 245] // #A9C7F5 描边
+  const INK = [29, 78, 216] // #1D4ED8 深蓝
+
+  // 终端窗口（单位坐标 0..1）
+  const strokeHalf = U(0.024)
+  const barHalf = U(0.018)
+  const glyphHalf = U(0.03)
+  const frame = { cx: U(0.5), cy: U(0.5), hw: U(0.325), hh: U(0.265), r: U(0.095) }
+  // 线段集合：[x1, y1, x2, y2, 半宽]
+  const strokes = [
+    [U(0.2), U(0.355), U(0.8), U(0.355), barHalf], // 标题栏分隔线
+    [U(0.3), U(0.475), U(0.415), U(0.555), glyphHalf], // > 的上半笔
+    [U(0.415), U(0.555), U(0.3), U(0.635), glyphHalf], // > 的下半笔
+    [U(0.5), U(0.635), U(0.685), U(0.635), glyphHalf] // _ 光标
   ]
-  const hexPoints = hexPointsUnit.map(([x, y]) => [x * SIZE, y * SIZE])
-  const nodes = [
-    { x: 0.5 * SIZE, y: 0.335 * SIZE, r: 0.062 * SIZE, color: [94, 234, 212] },
-    { x: 0.322 * SIZE, y: 0.655 * SIZE, r: 0.062 * SIZE, color: [125, 211, 252] },
-    { x: 0.678 * SIZE, y: 0.655 * SIZE, r: 0.062 * SIZE, color: [125, 211, 252] }
-  ]
-  const links = [
-    [nodes[0], nodes[1]],
-    [nodes[0], nodes[2]],
-    [nodes[1], nodes[2]]
-  ]
-  const strokeHalf = 0.023 * SIZE
-  const linkHalf = 0.019 * SIZE
+
+  const edge0 = -0.9
+  const edge1 = 0.9
+  const tileHw = U(0.455)
+  const tileR = U(0.2)
+  const borderW = U(0.018)
 
   for (let y = 0; y < SIZE; y += 1) {
     for (let x = 0; x < SIZE; x += 1) {
@@ -115,49 +92,26 @@ function renderIcon(SIZE = 512) {
       const py = y + 0.5
       let color = [0, 0, 0, 0]
 
-      // 圆角方形底
-      const sdf = roundedRectSdf(px, py, SIZE / 2, SIZE / 2, SIZE * 0.47, SIZE * 0.47, SIZE * 0.215)
-      const bgMask = 1 - smoothstep(-0.8, 1.2, sdf)
-      if (bgMask > 0) {
-        const t = clamp((px + py) / (2 * SIZE))
-        let base = mixColor([10, 22, 42], [8, 48, 62], t)
-        // 右上蓝光
-        const d1 = Math.hypot(px - SIZE * 0.82, py - SIZE * 0.15) / (SIZE * 0.72)
-        const g1 = Math.pow(clamp(1 - d1), 2.1) * 0.62
-        base = mixColor(base, [59, 108, 246], g1)
-        // 左下青光
-        const d2 = Math.hypot(px - SIZE * 0.13, py - SIZE * 0.9) / (SIZE * 0.65)
-        const g2 = Math.pow(clamp(1 - d2), 2.0) * 0.48
-        base = mixColor(base, [20, 184, 166], g2)
-        // 内描边
-        const border = (1 - smoothstep(0, 2.2, Math.abs(sdf + SIZE * 0.012))) * 0.42
-        base = mixColor(base, [148, 197, 255], border)
-        color = over(color, [base[0], base[1], base[2], bgMask])
+      // 浅蓝圆角方块底（纯色，无渐变）
+      const sdf = roundedRectSdf(px, py, U(0.5), U(0.5), tileHw, tileHw, tileR)
+      const tileMask = 1 - smoothstep(edge0, edge1, sdf)
+      if (tileMask > 0) {
+        // 内描边：仅一圈纯色浅蓝，保证在浅色底上仍有轮廓
+        const ring = 1 - smoothstep(edge0, edge1, Math.abs(sdf + borderW))
+        const base = ring > 0 ? mix(TILE, EDGE, ring * 0.9) : TILE
+        color = over(color, [base[0], base[1], base[2], tileMask])
       }
 
-      if (bgMask > 0.01) {
-        // 六边形轮廓
-        const hexSdf = polygonSdf(px, py, hexPoints)
-        const hexAlpha = 1 - smoothstep(strokeHalf - 1.1, strokeHalf + 1.1, Math.abs(hexSdf))
-        if (hexAlpha > 0) {
-          color = over(color, [94, 234, 212, hexAlpha * 0.92])
-        }
-        // 内部连线
-        for (const [a, b] of links) {
-          const dist = segDist(px, py, a.x, a.y, b.x, b.y)
-          const alpha = 1 - smoothstep(linkHalf - 1.0, linkHalf + 1.0, dist)
-          if (alpha > 0) color = over(color, [125, 211, 252, alpha * 0.85])
-        }
-        // 节点（带柔和光晕）
-        for (const n of nodes) {
-          const dist = Math.hypot(px - n.x, py - n.y)
-          const glow = (1 - smoothstep(n.r * 0.8, n.r * 2.4, dist)) * 0.28
-          if (glow > 0) color = over(color, [n.color[0], n.color[1], n.color[2], glow])
-          const core = 1 - smoothstep(n.r - 1.0, n.r + 1.0, dist)
-          if (core > 0) color = over(color, [n.color[0], n.color[1], n.color[2], core])
-          // 高光
-          const shine = 1 - smoothstep(0, n.r * 0.55, Math.hypot(px - (n.x - n.r * 0.3), py - (n.y - n.r * 0.35)))
-          if (shine > 0) color = over(color, [255, 255, 255, shine * 0.45 * core])
+      if (tileMask > 0.01) {
+        // 窗口框（圆角矩形描边）
+        const frameSdf = roundedRectSdf(px, py, frame.cx, frame.cy, frame.hw, frame.hh, frame.r)
+        const frameAlpha = 1 - smoothstep(strokeHalf - 0.8, strokeHalf + 0.8, Math.abs(frameSdf))
+        if (frameAlpha > 0) color = over(color, [INK[0], INK[1], INK[2], frameAlpha])
+        // 标题栏分隔线与 >_ 提示符
+        for (const [x1, y1, x2, y2, half] of strokes) {
+          const dist = segDist(px, py, x1, y1, x2, y2)
+          const alpha = 1 - smoothstep(half - 0.8, half + 0.8, dist)
+          if (alpha > 0) color = over(color, [INK[0], INK[1], INK[2], alpha])
         }
       }
 
@@ -169,6 +123,10 @@ function renderIcon(SIZE = 512) {
     }
   }
   return buf
+}
+
+function mix(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 function downsample(src, srcSize, dstSize) {
@@ -290,7 +248,7 @@ function encodeIco(pngEntries) {
 const base = renderIcon(512)
 const sizes = [256, 128, 64, 48, 32, 16]
 const pngs = sizes.map((size) => {
-  const rgba = size === 256 ? downsample(base, 512, 256) : downsample(base, 512, size)
+  const rgba = downsample(base, 512, size)
   return { size, png: encodePng(rgba, size) }
 })
 

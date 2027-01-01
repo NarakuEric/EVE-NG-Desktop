@@ -92,6 +92,7 @@ const api: EveBridge = {
   windowConsole: {
     list: () => ipcRenderer.invoke('window-console:list'),
     removeTab: (tabId) => ipcRenderer.invoke('window-console:remove-tab', tabId),
+    moveTab: (tabId, toIndex) => ipcRenderer.invoke('window-console:move-tab', tabId, toIndex),
     minimizeToCapsule: () => ipcRenderer.invoke('window-console:minimize-capsule'),
     restore: () => ipcRenderer.invoke('window-console:restore'),
     onTabs: (cb) => {

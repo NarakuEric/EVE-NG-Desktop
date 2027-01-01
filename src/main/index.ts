@@ -654,7 +654,31 @@ function registerIpc(): void {
         return { ok: false, error: { kind: 'fail', message: '控制台参数无效' } }
       }
       const kind = target.kind || consoleConnectKindOf(target.consoleType, target.url)
+      const h5Mode = eve.getConsoleMode() === 'h5-only'
       if (kind === 'vnc') {
+        // H5 模式：VNC 与 telnet/RDP 一样经 EVE 控制台票据通道（/console-ws）转发，
+        // 不再直连节点 VNC 端口（内网/反向代理环境不可达，且切换标签会断）
+        if (h5Mode) {
+          if (typeof target.path !== 'string' || !target.path) {
+            return { ok: false, error: { kind: 'fail', message: '缺少实验路径，无法申请 H5 控制台票据' } }
+          }
+          const ticket = await eve.getConsoleTicket(target.path, target.nodeId)
+          if (!ticket.ok) return { ok: false, error: ticket.error }
+          let wsUrl = ''
+          try {
+            wsUrl = eve.consoleWebSocketUrl(ticket.data.ticket, ticket.data.sat)
+          } catch (err) {
+            return {
+              ok: false,
+              error: { kind: 'fail', message: err instanceof Error ? err.message : '无法构造 VNC 控制台地址' }
+            }
+          }
+          const proxy = await consoleWsProxies.open(wsUrl, null)
+          if (!proxy.ok) return { ok: false, error: { kind: 'network', message: proxy.error } }
+          const sessionId = randomUUID()
+          sessionProxies.set(sessionId, proxy.id)
+          return { ok: true, data: { sessionId, transport: 'vnc', connectUrl: proxy.url } }
+        }
         const ep = resolveConsoleEndpoint(
           target.url,
           target.eveHost || eve.getServerHost(),
@@ -750,6 +774,21 @@ function registerIpc(): void {
     }
     return { ok: true, data: true }
   })
+  ipcMain.handle(
+    'window-console:move-tab',
+    (event, tabId: string, toIndex: number): DetachedConsoleTab[] => {
+      if (detachedOwnerId !== 0 && event.sender.id === detachedOwnerId) {
+        const from = detachedTabs.findIndex((tab) => tab.tabId === tabId)
+        if (from >= 0) {
+          const [item] = detachedTabs.splice(from, 1)
+          const target = Math.max(0, Math.min(detachedTabs.length, Math.round(Number(toIndex) || 0)))
+          detachedTabs.splice(target, 0, item)
+          sendDetachedTabs()
+        }
+      }
+      return detachedTabs.map((tab) => ({ ...tab }))
+    }
+  )
   ipcMain.handle(
     'window-console:remove-tab',
     (event, tabId: string): DetachedConsoleTab[] => {

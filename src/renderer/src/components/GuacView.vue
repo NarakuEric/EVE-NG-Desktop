@@ -5,14 +5,17 @@ import { ElButton } from 'element-plus'
 import { createEveGuacamoleTunnel } from '@/lib/eve-guacamole-tunnel'
 
 const props = defineProps<{ url: string; nodeName?: string }>()
+const emit = defineEmits<{ (e: 'reconnect'): void }>()
 
 const host = ref<HTMLElement | null>(null)
 const status = ref('正在连接 RDP…')
 const failed = ref(false)
 let client: Guacamole.Client | null = null
 let resizeObserver: ResizeObserver | null = null
+let closing = false
 
 function dispose(): void {
+  closing = true
   resizeObserver?.disconnect()
   resizeObserver = null
   try {
@@ -21,6 +24,7 @@ function dispose(): void {
     /* 忽略断开异常 */
   }
   client = null
+  closing = false
   if (host.value) host.value.replaceChildren()
 }
 
@@ -28,6 +32,7 @@ function connect(): void {
   dispose()
   const el = host.value
   if (!el || !props.url) return
+  failed.value = false
   status.value = `正在连接 ${props.nodeName || '节点'} · RDP…`
   const w = Math.max(640, el.clientWidth || 800)
   const h = Math.max(400, el.clientHeight || 500)
@@ -104,14 +109,18 @@ function connect(): void {
     client?.sendKeyEvent(0, keysym)
   }
   client.onstatechange = (state) => {
+    if (closing) return
     if (state === Guacamole.Client.State.CONNECTED) {
+      failed.value = false
       status.value = ''
       display.focus()
     } else if (state === Guacamole.Client.State.DISCONNECTED) {
+      failed.value = true
       status.value = 'RDP 连接已关闭'
     }
   }
   client.onerror = (e) => {
+    if (closing) return
     status.value = `RDP 错误：${e?.message || '连接失败'}`
     failed.value = true
   }
@@ -120,7 +129,7 @@ function connect(): void {
 
 function retry(): void {
   failed.value = false
-  connect()
+  emit('reconnect')
 }
 
 onMounted(connect)
@@ -132,7 +141,7 @@ onBeforeUnmount(dispose)
   <div class="guac-view">
     <div v-if="status" class="guac-status">
       <span>{{ status }}</span>
-      <el-button v-if="failed" size="small" @click="retry">重试连接</el-button>
+      <el-button v-if="failed" size="small" @click="retry">重新连接</el-button>
     </div>
     <div ref="host" class="guac-host"></div>
   </div>

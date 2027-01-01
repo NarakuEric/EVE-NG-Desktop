@@ -1,11 +1,11 @@
 {
-  "version": "1.4.4",
-  "buildId": "1.4.4+20270101-0945",
-  "builtAt": "2027-01-01T01:46:54.820Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.4.exe",
-  "size": 98047094,
-  "sha512": "870d9fc9e2199514435c4666c9eb3ecffde7fc86cb810863a65c93179474248803a65b00ce38629af1716371602a9ffc35f4b116da688bbb1f51a391a6c67fd6",
-  "notes": "修正删除过滤规则后流光残留，补齐 BPF 帮助入口并统一按钮文案。\n\n- **删除规则立即清流光**：规则变更后同步清空旧命中与动态流，删除时同步 EVE 侧已激活规则集；EVE `/traffic-ws` 推送空命中时也会立即清除画布流光。\n- **BPF 在线帮助入口**：除报文捕获窗口外，流量过滤规则对话框的表达式输入框旁也提供「帮助」按钮，打开 libpcap 官方 BPF 语法手册。\n- **按钮文案**：节点卡片按钮由「新建报文捕获」简化为「报文捕获」。",
+  "version": "1.4.5",
+  "buildId": "1.4.5+20270102-0622",
+  "builtAt": "2027-01-01T22:24:32.893Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.5.exe",
+  "size": 97777638,
+  "sha512": "c54693c7e2f8186ea2e7d9b87356731be97ad768a33272e2569f78effb8e388c78b5680eca9530947ee3d65644b28a61a5ce599f9fd44649a2e503c5ba04bc72",
+  "notes": "修复 H5 模式下 VNC 无法连接与 VNC / RDP / Telnet 掉线，新增多标签拖拽换序、右键菜单样式修复、过滤规则流光自动结束与画布居中，并更换全新简约图标。\n\n- **全新图标**：浅蓝圆角方块（`#EAF2FF`）+ 深蓝终端窗口（窗口框、标题栏与 `>_` 提示符，`#1D4ED8`），扁平简约、无渐变；同步更新窗口图标、安装包图标与 favicon。\n- **H5 模式 VNC 修复**：`console:open` 对 VNC 区分控制台模式——HTML5 Console 改走 `console/ticket` + `/console-ws` 票据通道（经本地 WS 代理透传原生 RFB 字节流，不再错误直连节点内网 5900 端口，也不再强加不匹配的 WebSocket 子协议）；Direct Console 仍走节点 RFB 端口。\n- **VNC / RDP / Telnet 防掉线**：切换控制台标签不再销毁重建图形会话（VNC / RDP 视图常驻，切回即恢复画面）；控制台 WebSocket 每 20 秒发送 ping 心跳，Telnet TCP 与 VNC RFB TCP 启用 keepalive；控制台代理补齐 upstream 心跳与断开清理；终端断线覆盖层保留「重新连接」按钮。\n- **多标签拖拽换序**：独立控制台窗口的标签支持拖拽重排，拖动时显示插入位置指示；顺序通过新 IPC（`window-console:move-tab`）写入主进程，标签混乱后可随时整理。\n- **右键菜单样式修复**：终端「复制 / 粘贴 / 全部选中」菜单补齐固定定位、层级、面板背景与竖排按钮样式，不再出现错位或被裁切。\n- **过滤规则流光自动结束**：新增流量活跃追踪器，按命中包数 / 字节数是否持续增长判断链路是否活跃；报文传递完成约 2.5 秒后自动过期并清除线缆流光动画，不再持续闪烁（报文捕获驱动的流光按计划暂未改动）。\n- **画布节点居中**：适配画布时不再把 1×1 的流光 / 无线覆盖层计入包围盒，节点与网络重新回到画布正中。\n- **单测**：新增流量活跃追踪器用例（计数增长续期、计数停滞按 TTL 过期、`nextExpiry` 计算），共 72 项。",
   "keyId": "narakueric-2027-01",
-  "signature": "5Fg0kxg8lM8BaXGX9ImpB5Y5RTIJ0qVoPmmwkNqgHxMqEaRMn+NfBNe5r07OBPYsdBxqS6aljUigd9ceH/JGAg=="
+  "signature": "zRHxcZAXkQgeUyfOWu/xhuW7virMZ7FcZcNyThMnOfrysjwkho4MvYkfzjwJPRE+e+/3KZvWmIrqoGOtyPXKAQ=="
 }

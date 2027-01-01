@@ -28,6 +28,7 @@ interface ConsoleSession {
   socket?: net.Socket
   ws?: WebSocket
   pending?: Uint8Array
+  heartbeat?: NodeJS.Timeout
 }
 
 /**
@@ -66,6 +67,8 @@ export class ConsoleManager {
     const id = randomUUID()
     const socket = net.createConnection({ host, port })
     socket.setNoDelay(true)
+    // 开启 TCP keepalive，避免反向代理 / NAT 因长时间无流量回收空闲控制台
+    socket.setKeepAlive(true, 15000)
     const session: ConsoleSession = {
       id,
       kind: 'tcp',
@@ -137,7 +140,8 @@ export class ConsoleManager {
       let ws: WebSocket
       try {
         const isTls = wsUrl.startsWith('wss:')
-        ws = new WebSocket(wsUrl, 'guacamole', {
+        // 与 EVE 网页端一致：telnet 控制台通道不带子协议
+        ws = new WebSocket(wsUrl, {
           handshakeTimeout: 10000,
           agent: isTls ? new https.Agent({ rejectUnauthorized: false }) : undefined
         })
@@ -184,6 +188,16 @@ export class ConsoleManager {
       ws.on('open', () => {
         opened = true
         clearTimeout(timer)
+        session.heartbeat = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.ping()
+            } catch {
+              /* 忽略心跳发送失败 */
+            }
+          }
+        }, 20000)
+        session.heartbeat.unref?.()
         this.sessions.set(id, session)
         if (!settled) {
           settled = true
@@ -277,6 +291,10 @@ export class ConsoleManager {
 
   private dispose(session: ConsoleSession): void {
     session.closed = true
+    if (session.heartbeat) {
+      clearInterval(session.heartbeat)
+      session.heartbeat = undefined
+    }
     this.sessions.delete(session.id)
     if (session.kind === 'tcp') {
       session.socket?.destroy()
@@ -292,6 +310,10 @@ export class ConsoleManager {
   private finish(session: ConsoleSession, reason?: string): void {
     if (session.closed) return
     session.closed = true
+    if (session.heartbeat) {
+      clearInterval(session.heartbeat)
+      session.heartbeat = undefined
+    }
     this.sessions.delete(session.id)
     this.send(session, 'console:exit', { sessionId: session.id, reason })
   }

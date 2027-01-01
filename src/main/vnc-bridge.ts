@@ -61,6 +61,7 @@ export class VncBridgeManager {
       }
       tcp = net.createConnection({ host, port })
       tcp.setNoDelay(true)
+      tcp.setKeepAlive(true, 15000)
       tcp.on('data', (chunk) => {
         if (ws.readyState === ws.OPEN) ws.send(chunk)
       })
