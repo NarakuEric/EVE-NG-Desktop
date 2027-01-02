@@ -168,7 +168,8 @@ try {
       const motion = [...svg.querySelectorAll('animateMotion')].map((m) => ({
         dur: m.getAttribute('dur'),
         repeat: m.getAttribute('repeatCount'),
-        begin: m.getAttribute('begin'),
+        begin: m.getAttribute('data-begin'),
+        startMode: m.getAttribute('begin'),
         rotate: m.getAttribute('rotate'),
         href: m.querySelector('mpath')?.getAttribute('href') || ''
       }))
@@ -216,7 +217,11 @@ try {
     oneShotMotion:
       meteor.motion.length === 4 &&
       meteor.motion.every(
-        (m) => m.repeat === '1' && m.rotate === 'auto' && m.href.startsWith('#tf-pulse-')
+        (m) =>
+          m.repeat === '1' &&
+          m.startMode === 'indefinite' &&
+          m.rotate === 'auto' &&
+          m.href.startsWith('#tf-pulse-')
       ),
     staggered: parseFloat(meteor.motion[1].begin) > parseFloat(meteor.motion[0].begin),
     fades: ['meteor', 'packet', 'arrow', 'dash'].every((id) => styles[id].fades === 4),

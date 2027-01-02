@@ -494,7 +494,8 @@
   function addMotion(el, trackId, dur, begin) {
     var motion = svgEl('animateMotion')
     motion.setAttribute('dur', dur + 's')
-    motion.setAttribute('begin', begin.toFixed(3) + 's')
+    motion.setAttribute('begin', 'indefinite')
+    motion.setAttribute('data-begin', begin.toFixed(3) + 's')
     motion.setAttribute('repeatCount', '1')
     motion.setAttribute('fill', 'freeze')
     motion.setAttribute('rotate', 'auto')
@@ -514,7 +515,8 @@
     fade.setAttribute('values', '0;1;1;0')
     fade.setAttribute('keyTimes', '0;0.06;0.88;1')
     fade.setAttribute('dur', dur + 's')
-    fade.setAttribute('begin', begin.toFixed(3) + 's')
+    fade.setAttribute('begin', 'indefinite')
+    fade.setAttribute('data-begin', begin.toFixed(3) + 's')
     fade.setAttribute('fill', 'freeze')
     el.appendChild(fade)
   }
@@ -734,6 +736,20 @@
       addFade(shape, dur, begin)
       addMotion(shape, trackId, dur, begin)
       g.appendChild(shape)
+      // 动态插入的 SVG 动画必须显式启动：begin='indefinite' + beginElementAt(延迟)，否则 begin='0s' 会被当作已结束
+      var anims = shape.querySelectorAll('animateMotion, animate')
+      for (var ai = 0; ai < anims.length; ai++) {
+        try {
+          if (typeof anims[ai].beginElementAt === 'function') anims[ai].beginElementAt(begin)
+          else anims[ai].beginElement()
+        } catch (err) {
+          try {
+            anims[ai].beginElement()
+          } catch (err2) {
+            /* 忽略动画启动异常 */
+          }
+        }
+      }
       trafficState.seen[pid] = true
 
       window.setTimeout(
