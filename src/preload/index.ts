@@ -56,6 +56,7 @@ const api: EveBridge = {
   capture: {
     agentHealth: () => ipcRenderer.invoke('capture:agent-health'),
     startAgent: (payload) => ipcRenderer.invoke('capture:agent-start', payload),
+    startGlobal: (payload) => ipcRenderer.invoke('capture:agent-start-global', payload),
     stopAgent: (sessionId) => ipcRenderer.invoke('capture:agent-stop', sessionId),
     exportPcap: (sessionId, suggestedName) =>
       ipcRenderer.invoke('capture:agent-export', sessionId, suggestedName),

@@ -126,6 +126,10 @@ export interface CaptureAgentHealth {
     filter?: boolean
     fullPacket?: boolean
     replay?: boolean
+    /** 实验级全局抓包（单进程复用全部 tap） */
+    global?: boolean
+    /** cBPF 内核态过滤 */
+    kernelBpf?: boolean
   }
 }
 
@@ -143,6 +147,14 @@ export interface CaptureAgentSession {
   startedAt: number
   liveSnaplen: number
   filter?: string
+  /** 是否为全局抓包会话 */
+  global?: boolean
+  /** 全局抓包监听的 tap 数量 */
+  tapCount?: number
+  /** 全局抓包建立 socket 的耗时（毫秒） */
+  setupMs?: number
+  taps?: string[]
+  errors?: string[]
 }
 
 export interface CaptureAgentStartPayload {
@@ -153,6 +165,13 @@ export interface CaptureAgentStartPayload {
   ifaceId: number
   ifaceName: string
   /** BPF 抓包过滤器（如 "tcp port 179"），由 tcpdump 编译执行 */
+  filter?: string
+}
+
+/** 实验级全局抓包：自动监听该实验所有运行中节点的接口 */
+export interface CaptureAgentStartGlobalPayload {
+  labId: string
+  labPath: string
   filter?: string
 }
 
@@ -178,6 +197,10 @@ export interface CapturePacketWire {
   len: number
   cap: number
   data: string
+  /** 全局抓包时随包携带的来源节点 / 接口 */
+  nodeId?: number
+  ifaceId?: number
+  tap?: string
 }
 
 export interface CaptureStreamEvent {
@@ -582,6 +605,7 @@ export interface EveBridge {
   capture: {
     agentHealth: () => Promise<ApiResult<CaptureAgentHealth>>
     startAgent: (payload: CaptureAgentStartPayload) => Promise<ApiResult<CaptureAgentSession>>
+    startGlobal: (payload: CaptureAgentStartGlobalPayload) => Promise<ApiResult<CaptureAgentSession>>
     stopAgent: (sessionId: string) => Promise<ApiResult<null>>
     exportPcap: (sessionId: string, suggestedName: string) => Promise<ApiResult<CapturePcapExport | null>>
     replay: (sessionId: string, payload: CaptureReplayPayload) => Promise<ApiResult<CaptureReplayResult>>

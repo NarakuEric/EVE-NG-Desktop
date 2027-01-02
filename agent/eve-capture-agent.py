@@ -7,13 +7,16 @@ EVE-NG Desktop capture agent
  /api/capture-web/ 暴露给桌面端。职责：
   - 校验 EVE 登录 Cookie（转发到本机 https://127.0.0.1/api/auth 验证）
   - 按 lab UUID / 节点 id / 接口 id 定位正在运行的节点对应的 tap（vun...）
-  - 用 tcpdump 抓包：完整报文写入本机 pcap 文件，并实时（完整报文）经 WebSocket 推送
+  - 单接口抓包：每个会话一个 tcpdump 进程，完整报文写入本机 pcap 并经 WebSocket 推送
+  - 全局抓包：单进程复用 AF_PACKET socket 监听实验全部运行中 tap，tcpdump -ddd 编译的
+    cBPF 在内核态过滤，零 tcpdump 子进程，适合数百端口的大规模实验
   - 支持 BPF 抓包过滤器、pcap 导出与报文重放
 
 只依赖 Python 3 标准库与系统 tcpdump。协议（相对 /api/capture-web 前缀）：
   GET    /v1/health
   GET    /v1/taps?labId=<uuid>
   POST   /v1/capture          {"labId","labPath","nodeId","nodeName","ifaceId","ifaceName","filter"}
+  POST   /v1/global/start     {"labId","labPath","filter"}
   DELETE /v1/capture/<id>
   GET    /v1/capture/<id>/pcap
   GET    /ws/capture/<id>     WebSocket: {type:start|packets|end}
@@ -22,11 +25,14 @@ EVE-NG Desktop capture agent
 
 import argparse
 import base64
+import ctypes
+import errno
 import hashlib
 import json
 import os
 import queue
 import re
+import selectors
 import signal
 import socket
 import ssl
@@ -40,14 +46,17 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.4.3"
+VERSION = "1.5.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCPDUMP = "/usr/bin/tcpdump"
 DATA_DIR = "/var/tmp/eve-capture-agent"
 LIVE_SNAPLEN = 0              # 0 = 实时推送完整报文（深度解析 / 追踪流 / 重放需要完整字节）
 MAX_SESSIONS = 8
+MAX_GLOBAL_SESSIONS = 1       # 全局抓包独占全部 tap，同时只允许一个
+GLOBAL_READ_BATCH = 48        # 单个 tap 单次就绪最多连续收取的包数，防止高频口饿死其它 tap
 PCAP_KEEP_SECONDS = 900       # 停止后保留 pcap 便于导出
-MAX_SUB_QUEUE = 2000          # 每个 WebSocket 订阅者的待发包队列上限
+MAX_SUB_QUEUE = 3000          # 每个 WebSocket 订阅者的待发包队列上限
+SO_ATTACH_FILTER = 26         # Linux: 把 cBPF 程序挂到 AF_PACKET socket，在内核态过滤
 
 WRAPPERS = {
     "iol_wrapper",
@@ -689,6 +698,280 @@ def reader_thread(session, stderr_box):
         session.finish(reason)
 
 
+# --------------------------------------------------------------------------
+# 全局抓包：单进程复用多个 AF_PACKET socket + cBPF 内核态过滤
+# --------------------------------------------------------------------------
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [
+        ("code", ctypes.c_ushort),
+        ("jt", ctypes.c_ubyte),
+        ("jf", ctypes.c_ubyte),
+        ("k", ctypes.c_uint),
+    ]
+
+
+class _SockFprog(ctypes.Structure):
+    _fields_ = [
+        ("len", ctypes.c_ushort),
+        ("filter", ctypes.POINTER(_SockFilter)),
+    ]
+
+
+def compile_cbpf(expr):
+    """用 tcpdump -ddd 把 BPF 文本编译为 Linux cBPF；返回 (arr, fprog, insns)，需由调用方保活至 setsockopt 完成"""
+    expr = (expr or "").strip()
+    if not expr:
+        return None, None, 0
+    if len(expr) > 400 or any(ord(ch) < 32 for ch in expr):
+        raise ValueError("抓包过滤器 (BPF) 过长或包含非法字符")
+    try:
+        out = subprocess.check_output(
+            [TCPDUMP, "-ddd", expr], stderr=subprocess.PIPE, timeout=5
+        ).decode("utf-8", "replace")
+    except Exception as exc:
+        detail = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError):
+            err_text = (exc.stderr or exc.output or b"").decode("utf-8", "replace").strip()
+            lines = err_text.splitlines()
+            detail = lines[-1] if lines else "编译失败"
+        raise ValueError("抓包过滤器 (BPF) 无效：%s" % detail[:160])
+    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    if not lines:
+        raise ValueError("抓包过滤器 (BPF) 编译结果为空")
+    try:
+        count = int(lines[0])
+        nums = [int(tok) for ln in lines[1:] for tok in ln.split()]
+    except ValueError:
+        raise ValueError("抓包过滤器 (BPF) 编译结果异常")
+    if count <= 0 or len(nums) != count * 4:
+        raise ValueError("抓包过滤器 (BPF) 编译结果异常")
+    arr = (_SockFilter * count)(
+        *[_SockFilter(nums[i], nums[i + 1], nums[i + 2], nums[i + 3]) for i in range(0, count * 4, 4)]
+    )
+    return arr, _SockFprog(count, arr), count
+
+
+class GlobalCaptureSession(CaptureSession):
+    """实验级全局抓包会话：复用 HTTP / WebSocket / pcap / 重放协议"""
+
+    def __init__(self, lab_id, lab_path, capture_filter="", setup_ms=0):
+        super().__init__(lab_id, lab_path, 0, "整个实验", 0, "所有接口", "", "global", capture_filter)
+        self.global_mode = True
+        self.tap_entries = []
+        self.errors = []
+        self.setup_ms = setup_ms
+        self.selector = None
+        self.sockets = []
+        self.pcap_file = None
+
+    def public_info(self):
+        info = super().public_info()
+        info.update(
+            {
+                "global": True,
+                "tapCount": len(self.tap_entries),
+                "taps": [entry["tap"] for entry in self.tap_entries],
+                "setupMs": self.setup_ms,
+                "errors": list(self.errors),
+            }
+        )
+        return info
+
+    def stats(self):
+        stats = super().stats()
+        stats.update({"global": True, "tapCount": len(self.tap_entries)})
+        return stats
+
+    def flush_pcap(self):
+        with self.lock:
+            fp = self.pcap_file
+            if fp is not None and not fp.closed:
+                try:
+                    fp.flush()
+                except OSError:
+                    pass
+
+    def finish(self, reason):
+        self.stop_requested = True
+        sel = self.selector
+        self.selector = None
+        if sel is not None:
+            try:
+                sel.close()
+            except Exception:
+                pass
+        for sock in self.sockets:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        self.sockets = []
+        fp = self.pcap_file
+        self.pcap_file = None
+        if fp is not None:
+            try:
+                fp.flush()
+            except OSError:
+                pass
+            try:
+                fp.close()
+            except OSError:
+                pass
+        super().finish(reason)
+
+
+def global_reader_thread(session):
+    pcap_file = session.pcap_file
+    sel = session.selector
+    reason = "已停止"
+    try:
+        while not session.stop_requested:
+            try:
+                events = sel.select(timeout=0.1)
+            except (OSError, ValueError):
+                break
+            for key, _ in events:
+                sock = key.fileobj
+                meta = key.data
+                for _ in range(GLOBAL_READ_BATCH):
+                    try:
+                        frame, _ = sock.recvfrom(65536)
+                    except BlockingIOError:
+                        break
+                    except OSError as exc:
+                        if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                            break
+                        # 个别 tap 处于 down / 已销毁时只摘除该接口，不影响整个实验的全局抓包
+                        try:
+                            sel.unregister(sock)
+                        except Exception:
+                            pass
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
+                        if sock in session.sockets:
+                            session.sockets.remove(sock)
+                        with session.lock:
+                            session.tap_entries = [e for e in session.tap_entries if e["tap"] != meta["tap"]]
+                        session.errors.append("%s: %s" % (meta["tap"], exc))
+                        log("global %s dropped tap %s: %s" % (session.id, meta["tap"], exc))
+                        break
+                    if not frame:
+                        break
+                    now = time.time()
+                    ts_sec = int(now)
+                    ts_usec = int((now - ts_sec) * 1000000)
+                    length = len(frame)
+                    try:
+                        pcap_file.write(struct.pack("<IIII", ts_sec, ts_usec, length, length))
+                        pcap_file.write(frame)
+                        with session.lock:
+                            n = session.packets + 1
+                        if n % 256 == 0:
+                            pcap_file.flush()
+                    except OSError as exc:
+                        reason = "写入 pcap 失败：%s" % exc
+                        session.stop_requested = True
+                        break
+                    # 一包一推送，携带来源节点 / 接口，桌面端据此展示来源并驱动线缆流光
+                    session.broadcast_packet(
+                        {
+                            "n": n,
+                            "ts": round(now, 6),
+                            "ts_sec": ts_sec,
+                            "ts_usec": ts_usec,
+                            "len": length,
+                            "cap": length,
+                            "data": base64.b64encode(frame).decode("ascii"),
+                            "nodeId": meta["nodeId"],
+                            "ifaceId": meta["ifaceId"],
+                            "tap": meta["tap"],
+                        }
+                    )
+                if session.stop_requested:
+                    break
+    except Exception as exc:  # noqa: BLE001
+        if not session.stop_requested:
+            reason = "全局采集异常：%s" % exc
+    finally:
+        session.finish(reason)
+
+
+def start_global_capture(payload):
+    lab_id = str(payload.get("labId") or "").strip().lower()
+    lab_path = str(payload.get("labPath") or "")
+    if not lab_id:
+        return 400, {"ok": False, "message": "缺少 labId"}
+    raw_filter = payload.get("filter")
+    capture_filter = raw_filter.strip() if isinstance(raw_filter, str) else ""
+    t0 = time.time()
+    with SESSIONS_LOCK:
+        if any(getattr(s, "global_mode", False) and not s.ended for s in SESSIONS.values()):
+            return 409, {"ok": False, "message": "已有正在运行的全局抓包会话，请先停止"}
+        if sum(1 for s in SESSIONS.values() if not s.ended) >= MAX_SESSIONS:
+            return 429, {"ok": False, "message": "并发抓包会话已达上限（%d）" % MAX_SESSIONS}
+    try:
+        bpf_arr, bpf_prog, bpf_insns = compile_cbpf(capture_filter)
+    except ValueError as exc:
+        return 400, {"ok": False, "message": str(exc)}
+    # 一次扫描运行中 wrapper，展开该实验所有可用 tap
+    entries = []
+    seen = set()
+    for node in list_lab_taps(lab_id):
+        for iface in node.get("taps", []):
+            name = iface.get("name")
+            if not name or not iface.get("up") or name in seen:
+                continue
+            seen.add(name)
+            entries.append({"tap": name, "nodeId": node["nodeId"], "ifaceId": iface["ifaceId"]})
+    if not entries:
+        return 400, {"ok": False, "message": "该实验没有运行中的节点接口（请先启动节点）"}
+    session = GlobalCaptureSession(lab_id, lab_path, capture_filter, 0)
+    try:
+        pcap_file = open(session.pcap_path, "wb", buffering=65536)
+        pcap_file.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        session.pcap_file = pcap_file
+        sel = selectors.DefaultSelector()
+        session.selector = sel
+        for entry in entries:
+            sock = None
+            try:
+                sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(3))
+                sock.bind((entry["tap"], 0))
+                sock.setblocking(False)
+                # bpf_prog 内指针指向 bpf_arr，两者在函数结束前保持引用
+                if bpf_prog is not None:
+                    sock.setsockopt(socket.SOL_SOCKET, SO_ATTACH_FILTER, bytes(bpf_prog))
+                sel.register(sock, selectors.EVENT_READ, data=entry)
+                session.sockets.append(sock)
+            except OSError as exc:
+                session.errors.append("%s: %s" % (entry["tap"], exc))
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+        if not session.sockets:
+            session.finish("无法打开任何抓包接口")
+            return 500, {"ok": False, "message": "无法打开任何 tap 接口：" + "; ".join(session.errors[:3])}
+        failed_taps = set(err.split(":", 1)[0] for err in session.errors)
+        session.tap_entries = [e for e in entries if e["tap"] not in failed_taps]
+    except Exception as exc:  # noqa: BLE001
+        session.finish("启动全局抓包失败")
+        return 500, {"ok": False, "message": "启动全局抓包失败：%s" % exc}
+    session.setup_ms = int((time.time() - t0) * 1000)
+    threading.Thread(target=global_reader_thread, args=(session,), daemon=True).start()
+    with SESSIONS_LOCK:
+        SESSIONS[session.id] = session
+    log(
+        "global started %s lab=%s taps=%d bpf=%d setup=%dms"
+        % (session.id, lab_id, len(session.tap_entries), bpf_insns, session.setup_ms)
+    )
+    return 200, {"ok": True, "data": session.public_info()}
+
+
 def stderr_thread(stream, box):
     try:
         while True:
@@ -847,6 +1130,8 @@ class Handler(BaseHTTPRequestHandler):
                         "filter": True,
                         "fullPacket": True,
                         "replay": True,
+                        "global": True,
+                        "kernelBpf": True,
                     },
                 },
             )
@@ -862,6 +1147,22 @@ class Handler(BaseHTTPRequestHandler):
             if not self._auth():
                 return
             self._stream_pcap(m.group(1))
+            return
+        if path == "/v1/global/status":
+            if not self._auth():
+                return
+            with SESSIONS_LOCK:
+                globals_ = [s for s in SESSIONS.values() if getattr(s, "global_mode", False) and not s.ended]
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "data": [
+                        {"id": s.id, "labId": s.lab_id, "tapCount": len(s.tap_entries), "stats": s.stats()}
+                        for s in globals_
+                    ],
+                },
+            )
             return
         m = re.match(r"^/v1/capture/([0-9a-f]+)$", path)
         if m:
@@ -882,7 +1183,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path != "/v1/capture" and not re.match(r"^/v1/capture/[0-9a-f]+/replay$", path):
+        if (
+            path != "/v1/capture"
+            and path != "/v1/global/start"
+            and not re.match(r"^/v1/capture/[0-9a-f]+/replay$", path)
+        ):
             self._send_json(404, {"ok": False, "message": "not found"})
             return
         if not self._auth():
@@ -893,6 +1198,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/capture":
             code, body = start_capture(payload)
+            self._send_json(code, body)
+            return
+        if path == "/v1/global/start":
+            code, body = start_global_capture(payload)
             self._send_json(code, body)
             return
         m = re.match(r"^/v1/capture/([0-9a-f]+)/replay$", path)
@@ -923,6 +1232,8 @@ class Handler(BaseHTTPRequestHandler):
         if not session:
             self._send_json(404, {"ok": False, "message": "抓包会话不存在"})
             return
+        if hasattr(session, "flush_pcap"):
+            session.flush_pcap()
         try:
             size = os.path.getsize(session.pcap_path)
         except OSError:
@@ -996,7 +1307,7 @@ class Handler(BaseHTTPRequestHandler):
             self._ws_sender(ws, session, sub)
         finally:
             session.remove_subscriber(sub)
-            with self.lock:
+            with session.lock:
                 has_subscriber = len(session.subscribers) > 0
                 ended = session.ended
             if not has_subscriber and not ended:

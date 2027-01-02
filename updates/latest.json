@@ -1,11 +1,11 @@
 {
-  "version": "1.4.16",
-  "buildId": "1.4.16+20270102-1354",
-  "builtAt": "2027-01-02T05:54:37.024Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.16.exe",
-  "size": 97801364,
-  "sha512": "8b1164ac216804ec977f03a39a496361bbe0dc8173f00da4134314101225891f2883b634c2b7719ae73fd46d7a1e60357b796b4db9d834638dc5d5ba5fc73475",
-  "notes": "修复多个浮动窗口之间无法按点击互相置顶覆盖的问题。\n\n- 独立控制台窗口与报文捕获窗口在收到系统 `focus` 时显式调用 `moveTop()`；窗口内任意位置按下鼠标时，经 `window:bring-to-front` IPC 立即把所属窗口抬到 Z 序顶层。\n- 交替点击两个浮动窗口时层级正确切换；点击主窗口画布时所有子窗口仍保持在最上层，只有点击「－」才收进胶囊。",
+  "version": "1.5.0",
+  "buildId": "1.5.0+20270102-1422",
+  "builtAt": "2027-01-02T06:22:49.163Z",
+  "fileName": "EVE-NG Desktop Setup 1.5.0.exe",
+  "size": 97834334,
+  "sha512": "8b8d5e441768ca89a2a6ac9ea2d6d0455ba3f532c5c59b994821085e46ca0c6ae79a1aeaf3ca2bb8b129e7c700e1f94390ccd9d661c5f6806f5eb754928b24d5",
+  "notes": "新增大实验全局抓包：agent 升级至 1.5.0，单进程复用全实验 tap，支持数百端口规模。\n\n- **agent 1.5.0 全局抓包引擎**：新增 `POST /v1/global/start` 与 `GET /v1/global/status`；自动发现实验所有运行中节点的 tap，单进程用 `selectors` 复用多个 `AF_PACKET` socket（零 tcpdump 子进程），用 `tcpdump -ddd` 编译 cBPF 经 `SO_ATTACH_FILTER` 在内核态过滤；完整报文落盘 pcap 并携带 `nodeId / ifaceId / tap` 实时推送，复用原有 WS / pcap 导出 / 追踪流 / 重放协议。个别 tap 处于 down 时只动态摘除该接口，不影响全局会话。\n- **桌面端入口**：报文捕获窗口节点下拉新增「整个实验（全局抓包）」，列表新增「来源」列（节点名 + 接口名），全局抓包按每包来源驱动画布逐包流光。\n- **性能实测**：312 端口压测，312 socket 建立约 1.38 s、约 22 kpps 持续 12 s 零丢弃、RSS 约 22 MB、CPU 约 0.68 核；真机 `Caigou/Test` 验证 BPF `icmp` 内核过滤，直接 ping 5 包在 R1 / R2 两端共 20 条 ICMP 记录并带来源列。\n- 新增 `scripts/smoke-agent-global.mjs` 真机回归脚本；现有单接口抓包保持兼容（agent 1.4.3+ 仍可用）。",
   "keyId": "narakueric-2027-01",
-  "signature": "Q97WyUxc9zZAiOscAXSuTC4NlHHd2t34z0O7keKWIwa9y6Isf6/K/BNsPaL+e+YUrUTYJVDln0UFhAY5vYQaAA=="
+  "signature": "oaPF6jdSKVIiqVrfZbeCNZ93wPDqiDZYD3jlrbi72F2ppQbJZ3X6LxXgvic6HC95FIP16fTHuu4LjY/FHo8gDA=="
 }

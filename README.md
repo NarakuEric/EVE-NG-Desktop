@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.16** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.5.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.16）
+## 功能（v1.5.0）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
@@ -50,8 +50,9 @@
   - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
   - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
   - 终端语法高亮固定为自动识别（厂商由镜像名提示 + 提示符 / 命令特征判断），外观面板不再提供高亮模式选择。
-- **多窗口报文捕获（capture-agent 1.4.3）**：节点卡片「报文捕获」为所选节点打开专属捕获窗口，多个节点可同时捕获，新窗口自动错开位置避免互相覆盖、可分别移动到不同屏幕与收进右下角胶囊；画布工具栏「报文捕获」打开通用窗口：
+- **多窗口 / 全局报文捕获（capture-agent 1.5.0）**：节点卡片「报文捕获」为所选节点打开专属捕获窗口，多个节点可同时捕获，新窗口自动错开位置避免互相覆盖、可分别移动到不同屏幕与收进右下角胶囊；画布工具栏「报文捕获」打开通用窗口：
   - 选择运行中的节点与接口 → 开始抓包：桌面端通过 EVE 登录 Cookie 调用 EVE 主机上的 `capture-agent`（`/api/capture-web/`），由它在节点接口对应的 tap 上运行 `tcpdump`；实时推送**完整报文**（每包线上字节，不再截断预览）。
+  - **大实验全局抓包**：节点下拉首项为「整个实验（全局抓包）」，无需逐接口开窗口，一次监听该实验所有运行中节点的 tap（数百端口规模）。agent 1.5.0 在单进程内用 `selectors` 复用全部 `AF_PACKET` socket，**零 tcpdump 子进程**，并用 `tcpdump -ddd` 编译的 cBPF 经 `SO_ATTACH_FILTER` 在内核态过滤；实时列表新增「来源」列（节点名 + 接口名），每包携带来源 `nodeId / ifaceId / tap`，同步驱动画布逐包流光；导出 pcap、追踪流、重放与单接口模式完全一致。312 端口压测：312 socket 建立约 1.38 s、约 22 kpps 持续 12 s 零丢弃、agent RSS 约 22 MB、CPU 约 0.68 核。
   - **BPF 抓包过滤器**：开始捕获前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），输入框旁的「帮助」按钮打开应用内 BPF 语法帮助（常用示例与协议 / 主机 / 端口 / 逻辑组合语法，点击即可填入，并可跳转 Emulatedlab 的 BPF 语法在线手册）；agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；捕获期间锁定不可改。
   - **实时包列表**（虚拟滚动，最多保留最近 5000 条）与**实时速率**（`pkt/s` 与 `KB/s`）；支持暂停显示（抓包继续）、清空、跟随最新、停止抓包。
   - **Wireshark 风格显示过滤器**（实时筛选，可随时修改）：支持 `and / or / not`、`&& / || / !`、括号、`== != > < >= <= = ~ contains`，字段如 `tcp.port`、`tcp.dstport`、`ip.addr / ip.src / ip.dst`、`ipv6.addr`、`tcp.flags.syn`、`frame.len`、`vlan.id`、`arp.opcode`、`icmp.type`、`icmpv6.type`、`stp.root_id`、`lldp.system_name`、`dns.qry.name / dns.qry.type / dns.a / dns.cname`、`dhcp.option.dhcp / dhcp.option.hostname`、`http.request.method / http.request.uri / http.host / http.response.code`、`tls.handshake.type / tls.handshake.extensions_server_name` 等；协议关键字 `tcp/udp/icmp/icmpv6/arp/ip/ipv6/vlan/stp/rstp/mstp/pvst/dns/http/tls/dhcp/lldp/lacp/cdp/ospf/bgp/vrrp/gre/esp/ah/igmp/sctp/ntp/snmp/tftp/radius`；另有协议快捷筛选（全部 / TCP / UDP / ICMP / ARP / DNS / HTTP / TLS / IPv6）。语法错误时输入框标红并提示，不会误筛。
@@ -86,7 +87,7 @@
 
 ```bash
 # 把本仓库 agent/ 目录上传到 EVE 主机，例如 /tmp/eve-desktop-agent/
-bash /tmp/eve-desktop-agent/install.sh              # 安装并启动服务 + 配置 Apache 反代
+bash /tmp/eve-desktop-agent/install.sh              # 安装 / 升级并启动服务 + 配置 Apache 反代
 bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配置
 ```
 
@@ -99,7 +100,7 @@ bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配
 要点：
 - **鉴权**：agent 校验每个请求 / WebSocket 的 EVE 登录 Cookie（转发到本机 `https://127.0.0.1/api/auth` 验证，带 25 秒缓存），未登录一律 401；桌面端复用登录后的会话 Cookie，不需要再输入 SSH / root。
 - **tap 映射**：agent 扫描 `/proc` 中运行中的 EVE wrapper 进程（`iol_wrapper` / `qemu_wrapper` / `docker_wrapper` / `dynamips_wrapper` / `vpcs_wrapper`），通过工作目录 `/opt/unetlab/tmp/<tenant>/<lab UUID>/<node>` 与参数定位节点，再按本机 7.4 实测规则得到 tap 名：`vun` + 3 位 lab 编号 + 4 位 tenant + 3 位节点 id + 2 位接口 id 十六进制（QEMU 直接读取启动参数里的 `ifname=vun...`；VPCS 读取 `-d vun...ff`）。节点未运行或接口不存在时返回明确错误。
-- **协议（1.4.1）**：`GET /v1/health`（含 `features` 能力标记）、`POST /v1/capture`（支持 `filter` BPF 表达式，先用 `tcpdump -d` 校验）、`DELETE /v1/capture/{id}`、`GET /v1/capture/{id}/pcap`、`GET /v1/taps?labId=...`、`GET /ws/capture/{id}`（WebSocket 推送 `start / packets / end`，`LIVE_SNAPLEN=0` 推送完整报文）、`POST /v1/capture/{id}/replay` body `{ data(base64), nodeId?, ifaceId? }`（把原始帧通过 AF_PACKET 注入目标接口 tap，缺省为会话 tap）；pcap 文件保存在 EVE 主机 `/var/tmp/eve-capture-agent/`，停止后保留 15 分钟供导出。
+- **协议（1.5.0）**：`GET /v1/health`（`features.global / kernelBpf` 能力标记）、`GET /v1/taps?labId=...`、`POST /v1/capture`（单接口，`tcpdump -d` 校验 BPF）、`POST /v1/global/start`（实验级全局抓包，`tcpdump -ddd` 编译 cBPF 内核过滤）、`GET /v1/global/status`、`DELETE /v1/capture/{id}`、`GET /v1/capture/{id}/pcap`、`GET /ws/capture/{id}`（WebSocket 推送 `start / packets / end`，`LIVE_SNAPLEN=0` 推送完整报文，全局模式每包附 `nodeId / ifaceId / tap`）、`POST /v1/capture/{id}/replay` body `{ data(base64), nodeId?, ifaceId? }`（把原始帧通过 AF_PACKET 注入目标接口 tap，缺省为会话 tap）；pcap 文件保存在 EVE 主机 `/var/tmp/eve-capture-agent/`，停止后保留 15 分钟供导出。某 tap 处于 down / 已销毁时仅动态摘除该 tap，不影响全局会话。
 - **实时转发**：agent 每 60ms / 最多 120 包批量推包；桌面主进程（`src/main/capture-stream.ts`）再做 60ms 聚合后发给渲染层，避免逐包 IPC 卡顿。
 
 ## 快速开始
@@ -134,6 +135,7 @@ EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-vnc.mjs`：本地 mock RFB 服务验证主进程 WS ↔ RFB 透传与握手。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-drag-writeback.mjs <一次性临时实验路径>`：拖动节点/网络写回 EVE 并校验坐标持久化。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-pictures.mjs <含 EVE 逻辑拓扑图的实验路径>`：验证「从 EVE 导入」把多张逻辑拓扑图（含热点映射）缓存到本地，点击热点选中节点、切换图片直接本地读取。
+- `EVE_URL=... EVE_USER=... EVE_PASS=... EVE_LAB_UUID=... EVE_LAB_PATH=... node scripts/smoke-agent-global.mjs`：实验级全局抓包回归：检查 agent 1.5.0 能力标记、启动全局会话、确认实时包携带来源 tap、导出 pcap 与停止。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture.mjs <带运行中 VPCS 的临时实验路径>`：基础抓包流程回归：检测 capture-agent、开始抓包、通过 VPCS 控制台产生 ICMP 流量、实时包列表、`icmp` 显示过滤、协议树 / 十六进制详情、停止抓包与导出 pcap（校验 pcap 文件头）。
 - `EVE_URL=... EVE_USER=... EVE_PASS=... node scripts/smoke-capture-advanced.mjs <两个运行中 VPCS 已互连的临时实验路径>`：抓包 v2 全流程界面验证：BPF=`icmp` 抓包与 BPF 负向检查、显示过滤器、协议树字段点击 Hex 高亮、报文重放（PC2 回复被重新捕获）、导出 pcap、非法 BPF 报错、注入 DNS/HTTP/TLS/UDP 测试帧验证 DNS/HTTP/TLS 深层协议树与 SNI Hex 高亮、追踪 UDP 流（ASCII / 十六进制）。
 - `node scripts/smoke-update.mjs`：不依赖 EVE 服务器，使用本地 mock GitHub API 与已签名的 `updates/latest.json`，以测试版本 0.9.0 验证更新中心发现新版本、签名状态、下载失败提示、本地安装包校验失败提示与关于面板。
@@ -192,7 +194,7 @@ EVE-NG Desktop/
 - 应用内抓包的深层解析与显示过滤：解析以**单个报文 / 单个 TCP 段**为单位，不验证校验和，不做 IP 分片重组与 TCP 跨段重组后的协议解析；HTTP / TLS 只解析单个 TCP 段内的请求/响应或握手；CDP/DTP/VTP/PAgP/UDLD、LLDP/LACP、GRE/ESP/AH/OSPF/VRRP/IGMP/SCTP、NTP/SNMP/TFTP/RADIUS 等为摘要级别。显示过滤器是 Wireshark 风格子集（支持字段见上文，未知字段返回不匹配；不支持完整 BPF 表达式与任意偏移匹配）；BPF 抓包过滤器交给 tcpdump 编译。
 - 追踪流基于桌面端当前保留的最近 5000 条已捕获报文重组（更早的报文需导出 pcap 用 Wireshark 查看）；每方向上限 256 KB，界面最多渲染 128 KB；不解析 TLS 加密内容与 HTTP 正文语义，仅展示应用层载荷的 ASCII / Hex。
 - 报文重放为完整原始帧原样注入所选接口（不修改字段、不批量/定时重放）；重放请求发往节点接口时，节点是否响应取决于报文内容本身。
-- 应用内抓包依赖 capture-agent **1.4.3 及以上**（`install.sh` 可重复执行以升级）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
+- 应用内抓包依赖 capture-agent **1.4.3 及以上**，大实验全局抓包需要 **1.5.0 及以上**（重复执行 `install.sh` 即可升级，不影响已有连接配置）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
 - 控制台语法高亮是终端显示层着色：按厂商关键字/正则高亮，不做完整 CLI 语法解析；高亮固定为自动识别（不再提供手动指定），自定义主机名或混合厂商输出时按提示符与命令特征综合判断。
 - 控制台默认只在独立无边框窗口打开，最小化可收进右下角胶囊；不再提供底部控制台。
 - 拓扑锁定按实验路径保存在本机 Local Storage，只阻止本应用拖动写回，不会锁定 EVE 网页端或阻止其他客户端修改实验。

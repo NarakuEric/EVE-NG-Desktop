@@ -7,6 +7,7 @@ import type {
   ApiResult,
   CaptureAgentHealth,
   CaptureAgentSession,
+  CaptureAgentStartGlobalPayload,
   CaptureAgentStartPayload,
   CaptureReplayPayload,
   CaptureReplayResult,
@@ -779,6 +780,15 @@ export class EveClient {
     return this.agentRequest<CaptureAgentSession>('POST', '/v1/capture', {
       data: payload,
       timeout: 20000
+    })
+  }
+
+  async captureAgentStartGlobal(
+    payload: CaptureAgentStartGlobalPayload
+  ): Promise<ApiResult<CaptureAgentSession>> {
+    return this.agentRequest<CaptureAgentSession>('POST', '/v1/global/start', {
+      data: payload,
+      timeout: 30000
     })
   }
 

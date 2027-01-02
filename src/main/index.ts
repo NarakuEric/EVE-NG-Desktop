@@ -6,6 +6,7 @@ import type {
   ApiResult,
   CaptureAgentSession,
   CaptureAgentStartPayload,
+  CaptureAgentStartGlobalPayload,
   ConsoleMode,
   ConsoleOpenResult,
   ConsoleTarget,
@@ -671,6 +672,21 @@ function registerIpc(): void {
         nodeName: String(req.nodeName ?? ''),
         ifaceId: Number(req.ifaceId),
         ifaceName: String(req.ifaceName ?? ''),
+        filter: typeof req.filter === 'string' && req.filter.trim() ? req.filter.trim() : undefined
+      })
+      if (!res.ok) return res
+      captureStreams.finalizeIfPresent(res.data.id, '重新开始')
+      captureStreams.open(event.sender, res.data)
+      return res
+    }
+  )
+  ipcMain.handle(
+    'capture:agent-start-global',
+    async (event, payload: CaptureAgentStartGlobalPayload): Promise<ApiResult<CaptureAgentSession>> => {
+      const req = payload && typeof payload === 'object' ? payload : ({} as CaptureAgentStartGlobalPayload)
+      const res = await eve.captureAgentStartGlobal({
+        labId: String(req.labId ?? ''),
+        labPath: String(req.labPath ?? ''),
         filter: typeof req.filter === 'string' && req.filter.trim() ? req.filter.trim() : undefined
       })
       if (!res.ok) return res

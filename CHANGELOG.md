@@ -1,5 +1,14 @@
 # 更新日志
 
+## v1.5.0（2027-01-02）
+
+新增大实验全局抓包：agent 升级至 1.5.0，单进程复用全实验 tap，支持数百端口规模。
+
+- **agent 1.5.0 全局抓包引擎**：新增 `POST /v1/global/start` 与 `GET /v1/global/status`；自动发现实验所有运行中节点的 tap，单进程用 `selectors` 复用多个 `AF_PACKET` socket（零 tcpdump 子进程），用 `tcpdump -ddd` 编译 cBPF 经 `SO_ATTACH_FILTER` 在内核态过滤；完整报文落盘 pcap 并携带 `nodeId / ifaceId / tap` 实时推送，复用原有 WS / pcap 导出 / 追踪流 / 重放协议。个别 tap 处于 down 时只动态摘除该接口，不影响全局会话。
+- **桌面端入口**：报文捕获窗口节点下拉新增「整个实验（全局抓包）」，列表新增「来源」列（节点名 + 接口名），全局抓包按每包来源驱动画布逐包流光。
+- **性能实测**：312 端口压测，312 socket 建立约 1.38 s、约 22 kpps 持续 12 s 零丢弃、RSS 约 22 MB、CPU 约 0.68 核；真机 `Caigou/Test` 验证 BPF `icmp` 内核过滤，直接 ping 5 包在 R1 / R2 两端共 20 条 ICMP 记录并带来源列。
+- 新增 `scripts/smoke-agent-global.mjs` 真机回归脚本；现有单接口抓包保持兼容（agent 1.4.3+ 仍可用）。
+
 ## v1.4.16（2027-01-02）
 
 修复多个浮动窗口之间无法按点击互相置顶覆盖的问题。

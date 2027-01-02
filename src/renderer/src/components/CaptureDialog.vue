@@ -34,6 +34,8 @@ interface CapturedPacket {
   wire: string
   raw: Uint8Array
   parsed: ParsedPacket
+  /** 全局抓包时该报文的来源节点与接口 */
+  source?: string
 }
 
 interface LabIface {
@@ -114,6 +116,8 @@ const selectedIfaceId = ref<number | null>(null)
 const ifaceLoading = ref(false)
 const ifaceError = ref('')
 
+/** selectedNodeId === 0 表示实验级全局抓包（监听所有运行中节点的接口） */
+const isGlobal = computed(() => selectedNodeId.value === 0)
 const selectedNode = computed(
   () => runningNodes.value.find((node) => node.id === selectedNodeId.value) ?? null
 )
@@ -121,6 +125,7 @@ const selectedIface = computed(
   () => interfaces.value.find((item) => item.id === selectedIfaceId.value) ?? null
 )
 const captureTargetLabel = computed(() => {
+  if (session.value?.global || isGlobal.value) return '整个实验 · 所有接口'
   const node = session.value?.nodeName || selectedNode.value?.name || ''
   const iface = session.value?.ifaceName || selectedIface.value?.name || ''
   return node ? (iface ? `${node} · ${iface}` : node) : ''
@@ -130,7 +135,7 @@ async function loadInterfaces(nodeId: number | null): Promise<void> {
   interfaces.value = []
   selectedIfaceId.value = null
   ifaceError.value = ''
-  if (nodeId === null || !workspace.labPath) return
+  if (nodeId === null || nodeId === 0 || !workspace.labPath) return
   ifaceLoading.value = true
   try {
     const res = await window.eve.nodeInterfaces(workspace.labPath, nodeId)
@@ -231,8 +236,7 @@ const filterFn = computed(() => (filterValid.value ? compileDisplayFilter(filter
 const canStart = computed(
   () =>
     !starting.value &&
-    !!selectedNode.value &&
-    !!selectedIface.value &&
+    (isGlobal.value || (!!selectedNode.value && !!selectedIface.value)) &&
     !ifaceLoading.value &&
     !!agentHealth.value &&
     !capturing.value
@@ -498,12 +502,15 @@ function handleEvent(event: CaptureStreamEvent): void {
       try {
         const raw = decodeBase64(item.data)
         const parsed = parsePacket(raw, item.len)
-        if (selectedNodeId.value !== null && selectedIfaceId.value !== null) {
-          traffic.onCapturedPacket(selectedNodeId.value, selectedIfaceId.value, parsed)
+        // 全局抓包由服务端随包提供来源节点 / 接口；单接口抓包沿用当前选择
+        const srcNodeId = item.nodeId ?? (isGlobal.value ? null : selectedNodeId.value)
+        const srcIfaceId = item.ifaceId ?? (isGlobal.value ? null : selectedIfaceId.value)
+        if (srcNodeId !== null && srcIfaceId !== null) {
+          traffic.onCapturedPacket(srcNodeId, srcIfaceId, parsed)
           // 独立抓包窗口的报文同步到主窗口，驱动线缆流量方向动画
           window.eve.captureWindow.emitFlow({
-            nodeId: selectedNodeId.value,
-            ifaceId: selectedIfaceId.value,
+            nodeId: srcNodeId,
+            ifaceId: srcIfaceId,
             protocol: parsed.appProtocol || parsed.protocol || 'TCP',
             srcMac: parsed.srcMac,
             dstMac: parsed.dstMac,
@@ -514,13 +521,21 @@ function handleEvent(event: CaptureStreamEvent): void {
             transport: parsed.transport
           })
         }
+        const hit = isGlobal.value
+          ? labIfaces.value.find((f) => f.nodeId === srcNodeId && f.ifaceId === srcIfaceId)
+          : undefined
         batch.push({
           n: item.n,
           ts: item.ts,
           len: item.len,
           wire: item.data,
           raw,
-          parsed
+          parsed,
+          source: isGlobal.value
+            ? hit
+              ? `${hit.nodeName} ${hit.ifaceName}`
+              : item.tap || (srcNodeId !== null ? `#${srcNodeId}` : '-')
+            : undefined
         })
       } catch {
         /* 单包解析失败忽略 */
@@ -555,7 +570,8 @@ async function startCapture(): Promise<void> {
   const node = selectedNode.value
   const iface = selectedIface.value
   const labId = workspace.snapshot?.meta.id
-  if (!node || !iface || starting.value || capturing.value || !workspace.labPath) return
+  const global = isGlobal.value
+  if ((!global && (!node || !iface)) || starting.value || capturing.value || !workspace.labPath) return
   if (!labId) {
     ElMessage.error('当前实验缺少实验 ID（lab UUID），无法定位捕获接口')
     return
@@ -563,16 +579,19 @@ async function startCapture(): Promise<void> {
   resetCaptureState()
   starting.value = true
   try {
+    const filter = bpfFilter.value.trim() || undefined
     const res = await unwrap(
-      window.eve.capture.startAgent({
-        labId,
-        labPath: workspace.labPath,
-        nodeId: node.id,
-        nodeName: node.name,
-        ifaceId: iface.id,
-        ifaceName: iface.name,
-        filter: bpfFilter.value.trim() || undefined
-      })
+      global
+        ? window.eve.capture.startGlobal({ labId, labPath: workspace.labPath, filter })
+        : window.eve.capture.startAgent({
+            labId,
+            labPath: workspace.labPath,
+            nodeId: node!.id,
+            nodeName: node!.name,
+            ifaceId: iface!.id,
+            ifaceName: iface!.name,
+            filter
+          })
     )
     session.value = res
     activeSessionId.value = res.id
@@ -849,6 +868,7 @@ const previewLabel = computed(() => {
           :disabled="capturing || starting"
           style="width: 190px"
         >
+          <el-option label="整个实验（全局抓包）" :value="0" />
           <el-option
             v-for="node in runningNodes"
             :key="node.id"
@@ -860,8 +880,8 @@ const previewLabel = computed(() => {
           v-model="selectedIfaceId"
           size="small"
           :loading="ifaceLoading"
-          :disabled="capturing || starting || ifaceLoading || !interfaces.length"
-          :placeholder="ifaceLoading ? '正在读取接口…' : '选择接口'"
+          :disabled="capturing || starting || ifaceLoading || isGlobal || !interfaces.length"
+          :placeholder="isGlobal ? '所有运行中接口' : ifaceLoading ? '正在读取接口…' : '选择接口'"
           style="width: 150px"
         >
           <el-option
@@ -880,7 +900,7 @@ const previewLabel = computed(() => {
           spellcheck="false"
           :disabled="capturing || starting"
           placeholder="BPF 过滤：icmp、tcp port 179"
-          title="开始捕获时生效，使用 tcpdump 语法"
+          title="开始捕获时生效，使用 tcpdump 语法；全局抓包时通过内核 cBPF 过滤"
         />
         <el-tooltip content="查看 BPF 过滤语法帮助与常用示例（点击示例可填入）" placement="top">
           <el-button
@@ -937,7 +957,12 @@ const previewLabel = computed(() => {
         <span v-else-if="endReason" class="capx-state ended">已结束：{{ endReason }}</span>
         <span v-else class="capx-state idle">未开始</span>
         <span v-if="session" class="capx-meta">
-          tap <code>{{ session.tap }}</code> · {{ session.wrapper || 'node' }} · {{ previewLabel }}
+          <template v-if="session.global">
+            整个实验 · {{ session.tapCount }} 个接口 · {{ previewLabel }}
+          </template>
+          <template v-else>
+            tap <code>{{ session.tap }}</code> · {{ session.wrapper || 'node' }} · {{ previewLabel }}
+          </template>
           <template v-if="session.filter"> · BPF <code>{{ session.filter }}</code></template>
         </span>
         <span class="capx-meta">
@@ -984,9 +1009,10 @@ const previewLabel = computed(() => {
       </div>
 
       <div class="capx-table">
-        <div class="capx-thead capx-grid">
+        <div class="capx-thead capx-grid" :class="{ global: isGlobal }">
           <span>No.</span>
           <span>时间</span>
+          <span v-if="isGlobal">来源</span>
           <span>源</span>
           <span>目标</span>
           <span>协议</span>
@@ -1009,11 +1035,12 @@ const previewLabel = computed(() => {
                 v-for="pkt in visiblePackets"
                 :key="pkt.n"
                 class="capx-row capx-grid"
-                :class="{ selected: pkt.n === selectedN }"
+                :class="{ selected: pkt.n === selectedN, global: isGlobal }"
                 @click="selectedN = pkt.n"
               >
                 <span class="mono">{{ pkt.n }}</span>
                 <span class="mono">{{ formatTime(pkt.ts) }}</span>
+                <span v-if="isGlobal" class="mono ellipsis" :title="pkt.source">{{ pkt.source }}</span>
                 <span class="mono ellipsis" :title="pkt.parsed.src">{{ pkt.parsed.src }}</span>
                 <span class="mono ellipsis" :title="pkt.parsed.dst">{{ pkt.parsed.dst }}</span>
                 <span><i class="capx-proto" :class="protoClass(pkt.parsed.protocol)">{{ pkt.parsed.protocol }}</i></span>
@@ -1424,6 +1451,10 @@ const previewLabel = computed(() => {
   align-items: center;
   gap: 8px;
   padding: 0 10px;
+
+  &.global {
+    grid-template-columns: 52px 92px 145px minmax(95px, 1fr) minmax(95px, 1fr) 62px 50px minmax(150px, 1.5fr);
+  }
 }
 
 .capx-thead {
