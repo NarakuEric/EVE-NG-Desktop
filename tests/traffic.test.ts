@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   annotateTrafficPhases,
+  CAPTURE_PACKET_IDLE_MS,
   classifyPacketPhase,
+  createPacketFlowTracker,
   createTrafficActivityTracker,
   mapTrafficMatches,
   replyColorOf,
@@ -253,5 +255,47 @@ describe('packet phase classification', () => {
     expect(classifyPacketPhase({ protocol: 'UDP', appProtocol: 'DNS', srcPort: 40000, dstPort: 53 })).toBe('request')
     expect(classifyPacketPhase({ protocol: 'UDP', appProtocol: 'DNS', srcPort: 53, dstPort: 40000 })).toBe('reply')
     expect(classifyPacketPhase(undefined)).toBe('request')
+  })
+})
+
+describe('packet flow tracker (packet-driven flow lifetime)', () => {
+  it('keeps a flow alive as long as packets keep arriving, no matter how long', () => {
+    const tracker = createPacketFlowTracker<string>(CAPTURE_PACKET_IDLE_MS)
+    // 报文每 500ms 到达一次，持续 60 秒：流光必须一直保持（不再有固定 4 秒上限）
+    let now = 1000
+    for (let i = 0; i < 120; i++) {
+      tracker.touch('link-a', 'icmp', now)
+      now += 500
+      expect(tracker.active(now)).toEqual(['icmp'])
+    }
+    expect(tracker.prune(now)).toBe(1)
+    expect(tracker.size).toBe(1)
+  })
+
+  it('removes the flow right after packets stop for the idle window', () => {
+    const tracker = createPacketFlowTracker<string>(CAPTURE_PACKET_IDLE_MS)
+    tracker.touch('link-a', 'icmp', 1000)
+    expect(tracker.active(1000 + CAPTURE_PACKET_IDLE_MS - 1)).toEqual(['icmp'])
+    expect(tracker.active(1000 + CAPTURE_PACKET_IDLE_MS)).toEqual([])
+    expect(tracker.size).toBe(0)
+
+    // 再次收到报文重新点亮，停止后同样熄灭
+    tracker.touch('link-a', 'icmp', 5000)
+    expect(tracker.prune(5000)).toBe(1)
+    expect(tracker.prune(5000 + CAPTURE_PACKET_IDLE_MS)).toBe(0)
+  })
+
+  it('tracks independent flows and reports the earliest expiry', () => {
+    const tracker = createPacketFlowTracker<string>(CAPTURE_PACKET_IDLE_MS)
+    tracker.touch('a', 'request', 1000)
+    tracker.touch('b', 'reply', 1600)
+    expect(tracker.nextExpiry(1000)).toBe(1000 + CAPTURE_PACKET_IDLE_MS)
+    // a 过期后 b 仍然活跃，且下一次过期时间顺延到 b
+    const now = 1000 + CAPTURE_PACKET_IDLE_MS
+    expect(tracker.active(now)).toEqual(['reply'])
+    expect(tracker.nextExpiry(now)).toBe(1600 + CAPTURE_PACKET_IDLE_MS)
+    tracker.clear()
+    expect(tracker.size).toBe(0)
+    expect(tracker.nextExpiry(now)).toBeNull()
   })
 })

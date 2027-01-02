@@ -58,6 +58,65 @@ export interface TrafficActivityTracker {
   clear(): void
 }
 
+/** 逐包驱动的流光空闲窗口：报文持续到达期间一直保持，超过该时间没有新报文即判定报文已停止 */
+export const CAPTURE_PACKET_IDLE_MS = 1200
+
+export interface PacketFlowTracker<T> {
+  /** 每收到一帧报文刷新对应流向的最近报文时间 */
+  touch(key: string, value: T, now?: number): void
+  /** 清理超过空闲窗口无新报文的流向，返回仍活跃的数量 */
+  prune(now?: number): number
+  /** 当前仍在空闲窗口内的流向（最近一帧报文之后未超过窗口） */
+  active(now?: number): T[]
+  /** 下一次最早的过期时间戳；没有活跃流向时返回 null */
+  nextExpiry(now?: number): number | null
+  clear(): void
+  readonly size: number
+}
+
+/**
+ * 抓包（逐包）驱动的流向活跃表：完全由真实报文到达决定生命周期——
+ * 报文持续发送时每包刷新，流光一直保持；报文停止后超过空闲窗口立即移除，不做固定时长停留。
+ */
+export function createPacketFlowTracker<T>(idleMs = CAPTURE_PACKET_IDLE_MS): PacketFlowTracker<T> {
+  const live = new Map<string, { value: T; at: number }>()
+  const prune = (now: number): number => {
+    for (const [key, entry] of live) {
+      if (now - entry.at >= idleMs) live.delete(key)
+    }
+    return live.size
+  }
+  return {
+    touch(key, value, now = Date.now()) {
+      live.set(key, { value, at: now })
+    },
+    prune(now = Date.now()) {
+      return prune(now)
+    },
+    active(now = Date.now()) {
+      prune(now)
+      const out: T[] = []
+      for (const entry of live.values()) out.push(entry.value)
+      return out
+    },
+    nextExpiry(now = Date.now()) {
+      prune(now)
+      let next: number | null = null
+      for (const entry of live.values()) {
+        const at = entry.at + idleMs
+        if (next === null || at < next) next = at
+      }
+      return next
+    },
+    clear() {
+      live.clear()
+    },
+    get size() {
+      return live.size
+    }
+  }
+}
+
 /**
  * EVE /traffic-ws 会持续推送过滤规则的累计命中（计数不再增长后仍保留一段时间）。
  * 逐帧比较 packets/bytes 计数：只有计数增加才视为「报文仍在传递」并续期，

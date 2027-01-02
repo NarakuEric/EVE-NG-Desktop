@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import {
   annotateTrafficPhases,
+  CAPTURE_PACKET_IDLE_MS,
   classifyPacketPhase,
+  createPacketFlowTracker,
   createTrafficActivityTracker,
   mapTrafficMatches,
   normalizeTrafficFlowStyle,
@@ -20,11 +22,13 @@ const REPLY_COLORS_KEY = 'eve-desktop.trafficReplyColors.v1'
 let offMatches: (() => void) | null = null
 /** 每个命中方向首次被检测到的时间（nodeId|ifaceId → 时间戳），用于在同一链路的两路流中区分去程与回程 */
 const firstSeen = new Map<string, number>()
-let decayTimer: ReturnType<typeof setInterval> | null = null
 /** EVE 过滤规则命中追踪：计数不再增长后按规则高亮时长（timeout）到期自动移除流光 */
 const matchTracker = createTrafficActivityTracker(2500)
 let matchExpiryTimer: ReturnType<typeof setTimeout> | null = null
 let matchSignature = ''
+/** 抓包驱动的逐包流向：报文持续到达就一直保持，停止后超过空闲窗口立即熄灭 */
+const packetFlows = createPacketFlowTracker<TrafficFlow>(CAPTURE_PACKET_IDLE_MS)
+let packetExpiryTimer: ReturnType<typeof setTimeout> | null = null
 
 type ReplyColorStore = Record<string, Record<string, string>>
 
@@ -87,13 +91,13 @@ function stopMatchExpiry(): void {
   }
 }
 
-interface CaptureFlowEntry {
-  flow: TrafficFlow
-  at: number
+function stopPacketExpiry(): void {
+  if (packetExpiryTimer) {
+    clearTimeout(packetExpiryTimer)
+    packetExpiryTimer = null
+  }
 }
 
-/** 抓包驱动的动态流（key = 链路+方向+协议），4 秒无新包自动淡出 */
-const captureFlows = new Map<string, CaptureFlowEntry>()
 /** 每个抓包链路的本端 MAC（广播/组播帧学习）与首次单帧建立的对端角色 */
 const localMacs = new Map<string, Set<string>>()
 const linkRoles = new Map<string, { local: string; peer: string }>()
@@ -239,6 +243,8 @@ export const useTrafficStore = defineStore('traffic', {
       }
     },
     flows(state): TrafficFlow[] {
+      // 依赖 version：抓包逐包刷新 / 过期清理只通过 version 通知重算
+      void state.version
       // 第一规则：必须先在「流量过滤规则」中配置并启用规则，才会显示任何流光
       if (!state.filters.some((f) => Number(f.enabled) !== 0)) return []
       const workspace = useWorkspaceStore()
@@ -262,9 +268,8 @@ export const useTrafficStore = defineStore('traffic', {
         seenByIface
       )
       const now = Date.now()
-      const live = [...captureFlows.values()]
-        .filter((entry) => now - entry.at < 4000)
-        .map((entry) => entry.flow)
+      // 抓包驱动的流向完全按报文活跃度判定：报文停止超过空闲窗口即不再出现
+      const live = packetFlows.active(now)
       // 同一条链路优先展示 EVE 过滤规则着色，再叠加抓包动态流
       const seen = new Set<string>()
       const merged: TrafficFlow[] = []
@@ -295,6 +300,20 @@ export const useTrafficStore = defineStore('traffic', {
           this.version += 1
         }
         this.scheduleMatchExpiry()
+      }, delay)
+    },
+    /** 安排下一次抓包流向的过期检查：报文停止后到达空闲窗口即移除流光 */
+    schedulePacketExpiry(): void {
+      stopPacketExpiry()
+      const next = packetFlows.nextExpiry()
+      if (next === null) return
+      const delay = Math.max(20, next - Date.now() + 10)
+      packetExpiryTimer = setTimeout(() => {
+        packetExpiryTimer = null
+        const before = packetFlows.size
+        const left = packetFlows.prune()
+        if (left !== before) this.version += 1
+        this.schedulePacketExpiry()
       }, delay)
     },
     /** 处理 EVE /traffic-ws 推送：只接受当前已启用规则的命中，并按规则 timeout 续期流光 */
@@ -387,9 +406,11 @@ export const useTrafficStore = defineStore('traffic', {
       const replyColor = rule ? this.replyColors[rule.uuid] || replyColorOf(baseColor) : replyColorOf(baseColor)
       const color = phase === 'reply' ? replyColor : baseColor
       const key = [ingressNodeId, ingressIface, egressNodeId, egressIface, proto, phase].join(':')
-      captureFlows.set(key, {
-        at: Date.now(),
-        flow: {
+      const now = Date.now()
+      // 逐包刷新该流向的最近报文时间：报文持续则流光一直保持，停止后超过空闲窗口才熄灭
+      packetFlows.touch(
+        key,
+        {
           ingressNodeId,
           ingressIface,
           egressNodeId,
@@ -398,16 +419,10 @@ export const useTrafficStore = defineStore('traffic', {
           title: proto,
           packets: 1,
           phase
-        }
-      })
-      if (!decayTimer) {
-        decayTimer = setInterval(() => {
-          const before = captureFlows.size
-          const now = Date.now()
-          for (const [k, v] of captureFlows) if (now - v.at >= 4000) captureFlows.delete(k)
-          if (captureFlows.size !== before) this.version += 1
-        }, 1000)
-      }
+        },
+        now
+      )
+      this.schedulePacketExpiry()
       this.version += 1
     },
     async sync(): Promise<void> {
@@ -417,11 +432,12 @@ export const useTrafficStore = defineStore('traffic', {
       }
       // 重新同步前清空旧命中与动态流，避免已删除/修改的规则继续驱动线缆流光
       stopMatchExpiry()
+      stopPacketExpiry()
       matchTracker.clear()
       matchSignature = ''
       firstSeen.clear()
       this.matches = []
-      captureFlows.clear()
+      packetFlows.clear()
       this.version += 1
       const workspace = useWorkspaceStore()
       const labPath = workspace.labPath
@@ -498,12 +514,11 @@ export const useTrafficStore = defineStore('traffic', {
       offMatches?.()
       offMatches = null
       stopMatchExpiry()
+      stopPacketExpiry()
       matchTracker.clear()
       matchSignature = ''
       firstSeen.clear()
-      if (decayTimer) clearInterval(decayTimer)
-      decayTimer = null
-      captureFlows.clear()
+      packetFlows.clear()
       localMacs.clear()
       linkRoles.clear()
       this.filters = []
