@@ -105,27 +105,33 @@ async function submit(): Promise<void> {
         </p>
       </div>
 
-      <svg class="hero-art" viewBox="0 0 560 300" fill="none" aria-hidden="true">
-        <g stroke="rgba(148,197,255,.28)" stroke-width="1.2">
-          <path d="M90 150 C 170 60, 250 60, 330 110 S 470 190, 520 90" />
-          <path d="M90 150 C 180 220, 260 250, 350 210 S 470 160, 520 90" />
-          <path d="M120 240 C 200 180, 280 170, 420 245" />
-          <path d="M330 110 C 380 150, 400 60, 520 90" />
+      <svg class="hero-art" viewBox="0 0 560 320" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="hero-win-stroke" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#60a5fa" stop-opacity=".62" />
+            <stop offset="1" stop-color="#2563eb" stop-opacity=".16" />
+          </linearGradient>
+        </defs>
+        <g stroke="#60a5fa" stroke-opacity=".3" stroke-width="1.2">
+          <path d="M82 228c46-76 102-100 162-86" />
+          <path d="M82 228c64 32 128 6 156-16" />
+          <path d="M478 282c-34-38-66-64-98-70" />
         </g>
-        <g fill="rgba(94,234,212,.9)">
-          <circle cx="90" cy="150" r="5" />
-          <circle cx="330" cy="110" r="4" />
+        <rect x="150" y="78" width="330" height="178" rx="22" fill="#2563eb" fill-opacity=".08" stroke="url(#hero-win-stroke)" stroke-width="1.8" />
+        <path d="M150 118h330" stroke="url(#hero-win-stroke)" stroke-width="1.5" />
+        <circle cx="182" cy="98" r="4" fill="#60a5fa" fill-opacity=".85" />
+        <circle cx="198" cy="98" r="4" fill="#93c5fd" fill-opacity=".55" />
+        <circle cx="214" cy="98" r="4" fill="#3b82f6" fill-opacity=".55" />
+        <path d="m196 152 28 24-28 24" stroke="#60a5fa" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M250 202h66" stroke="#93c5fd" stroke-width="3.2" stroke-linecap="round" />
+        <path d="M196 236h150" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-opacity=".35" />
+        <g fill="#60a5fa">
+          <circle cx="82" cy="228" r="5" />
+          <circle cx="478" cy="282" r="4" />
         </g>
-        <g fill="rgba(147,197,253,.9)">
-          <circle cx="520" cy="90" r="4" />
-          <circle cx="350" cy="210" r="3.5" />
-          <circle cx="120" cy="240" r="3.5" />
-          <circle cx="420" cy="245" r="3.5" />
-        </g>
-        <g fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.16)" stroke-width="1">
-          <rect x="60" y="128" width="60" height="44" rx="10" />
-          <rect x="300" y="88" width="60" height="44" rx="10" />
-          <rect x="490" y="68" width="60" height="44" rx="10" />
+        <g fill="#93c5fd">
+          <circle cx="394" cy="162" r="3.5" />
+          <circle cx="300" cy="256" r="3" />
         </g>
       </svg>
 
@@ -295,9 +301,9 @@ async function submit(): Promise<void> {
   flex-direction: column;
   color: #e6eefb;
   background:
-    radial-gradient(820px 520px at 88% 6%, rgba(59, 108, 246, 0.36), transparent 62%),
-    radial-gradient(680px 460px at 6% 96%, rgba(20, 184, 166, 0.2), transparent 62%),
-    linear-gradient(155deg, #0b1626 0%, #0f2038 55%, #0c1a2d 100%);
+    radial-gradient(820px 520px at 88% 6%, rgba(59, 108, 246, 0.4), transparent 62%),
+    radial-gradient(680px 460px at 6% 96%, rgba(37, 99, 235, 0.22), transparent 62%),
+    linear-gradient(155deg, #081226 0%, #0e2144 55%, #0a1830 100%);
 
   &::before {
     content: '';
@@ -370,11 +376,11 @@ h1 {
 
 .hero-art {
   position: absolute;
-  right: -50px;
-  top: 84px;
-  width: 60%;
-  max-width: 560px;
-  opacity: 0.85;
+  right: -36px;
+  top: 96px;
+  width: 62%;
+  max-width: 580px;
+  opacity: 0.9;
   pointer-events: none;
 }
 
@@ -419,8 +425,8 @@ h1 {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  color: #7dd3fc;
-  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.18);
 }
 
 .panel {
