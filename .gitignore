@@ -31,3 +31,7 @@ profile.json
 token.txt
 github-token.txt
 *.local.json
+
+# Python 字节码缓存
+__pycache__/
+*.pyc
