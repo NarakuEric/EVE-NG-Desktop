@@ -10,7 +10,6 @@ import {
   type ThemeId,
   type UiFontId
 } from '@/stores/appearance'
-import { TERM_HIGHLIGHT_OPTIONS, type TermHighlightMode } from '@shared/term-highlight'
 import { TRAFFIC_FLOW_STYLES, type TrafficFlowStyle } from '@shared/traffic-map'
 import { computed } from 'vue'
 import { useTrafficStore } from '@/stores/traffic'
@@ -40,7 +39,7 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
 <template>
   <el-popover placement="bottom-end" :width="350" trigger="click" popper-class="appearance-popper">
     <template #reference>
-      <el-button class="appearance-btn" text circle :icon="Brush" title="外观与字体（主题 / 字体 / 字号 / 终端高亮）" />
+      <el-button class="appearance-btn" text circle :icon="Brush" title="外观与字体（主题 / 流量动画 / 字体 / 字号）" />
     </template>
 
     <div class="appearance-panel">
@@ -86,7 +85,7 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
             {{ style.label }}
           </el-button>
         </div>
-        <span class="ap-tip">{{ flowStyleHint }} · 去程用规则色，回程用对比色</span>
+        <span class="ap-tip">{{ flowStyleHint }} · 去程用规则色，回程用规则的回程色（默认自动取对比色）</span>
       </section>
 
       <section class="ap-section">
@@ -100,25 +99,6 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
         >
           <el-option v-for="font in UI_FONTS" :key="font.id" :label="font.label" :value="font.id" />
         </el-select>
-      </section>
-
-      <section class="ap-section">
-        <label class="ap-label">终端语法高亮</label>
-        <el-select
-          :teleported="false"
-          :model-value="appearance.termHighlight"
-          size="small"
-          style="width: 100%"
-          @update:model-value="appearance.setTermHighlight($event as TermHighlightMode)"
-        >
-          <el-option
-            v-for="option in TERM_HIGHLIGHT_OPTIONS"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
-        <span class="ap-tip">按提示符与命令自动识别设备厂商并高亮输出</span>
       </section>
 
       <section class="ap-section two">

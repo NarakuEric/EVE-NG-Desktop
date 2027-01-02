@@ -28,6 +28,8 @@ export interface TrafficFlow {
   packets: number
   /** 去程（发包）或回程（回包）；缺省按去程处理 */
   phase?: TrafficPhase
+  /** 回程（回包）的自定义颜色；缺省时由规则色沿色相环旋转得到对比色 */
+  replyColor?: string
 }
 
 export interface TrafficMatchHit {
@@ -36,6 +38,8 @@ export interface TrafficMatchHit {
   bytes: number
   color: string
   title: string
+  /** 规则的高亮时长（EVE 过滤规则 timeout，毫秒）；命中后流光保持该时长，期间再次命中自动续期 */
+  timeout?: number
 }
 
 export interface TrafficMatchLike {
@@ -61,14 +65,20 @@ export interface TrafficActivityTracker {
  */
 export function createTrafficActivityTracker(ttlMs = 2200): TrafficActivityTracker {
   const last = new Map<string, { packets: number; bytes: number }>()
-  const live = new Map<string, { nodeId: number; ifaceId: string; hit: TrafficMatchHit; at: number }>()
+  const live = new Map<string, { nodeId: number; ifaceId: string; hit: TrafficMatchHit; at: number; ttl: number }>()
+  // 规则自带 timeout（EVE 过滤规则高亮时长）时按其保持流光，限制在 1–60 秒之间
+  const ttlOf = (hit: TrafficMatchHit): number => {
+    const n = Number(hit.timeout)
+    if (!Number.isFinite(n) || n <= 0) return ttlMs
+    return Math.max(1000, Math.min(60000, Math.round(n)))
+  }
 
   const keyOf = (nodeId: number, ifaceId: string, uuid: string): string =>
     `${nodeId}|${ifaceId}|${uuid}`
 
   const prune = (now: number): void => {
     for (const [key, entry] of live) {
-      if (now - entry.at >= ttlMs) live.delete(key)
+      if (now - entry.at >= entry.ttl) live.delete(key)
     }
   }
 
@@ -112,9 +122,11 @@ export function createTrafficActivityTracker(ttlMs = 2200): TrafficActivityTrack
                 packets,
                 bytes,
                 color: String(hit.color ?? ''),
-                title: String(hit.title ?? '')
+                title: String(hit.title ?? ''),
+                timeout: hit.timeout
               },
-              at: now
+              at: now,
+              ttl: ttlOf(hit)
             })
           }
           last.set(key, { packets, bytes })
@@ -127,7 +139,7 @@ export function createTrafficActivityTracker(ttlMs = 2200): TrafficActivityTrack
       prune(now)
       let next: number | null = null
       for (const entry of live.values()) {
-        const at = entry.at + ttlMs
+        const at = entry.at + entry.ttl
         if (next === null || at < next) next = at
       }
       return next
@@ -161,7 +173,8 @@ export function mapTrafficMatches(
   matches: TrafficMatchLike[],
   topology: EveTopoLink[],
   ifaceNames: Record<number, Record<string, string>>,
-  filterColors: Record<string, string> = {}
+  filterColors: Record<string, string> = {},
+  replyColors: Record<string, string> = {}
 ): TrafficFlow[] {
   const flows: TrafficFlow[] = []
   for (const match of matches) {
@@ -170,6 +183,7 @@ export function mapTrafficMatches(
     for (const hit of match.filters) {
       const color = hit.color || filterColors[hit.uuid] || '#38bdf8'
       const title = hit.title || filterColors[hit.uuid] || ''
+      const replyColor = replyColors[hit.uuid]
       let found: TrafficFlow | null = null
       for (const link of topology) {
         const srcNode = nodeRefId(link.source)
@@ -195,7 +209,8 @@ export function mapTrafficMatches(
           egressIface: otherIsNetwork ? '' : otherIface,
           color,
           title,
-          packets: Number(hit.packets || 0)
+          packets: Number(hit.packets || 0),
+          ...(replyColor ? { replyColor } : {})
         }
         break
       }
@@ -334,7 +349,7 @@ export function annotateTrafficPhases(
   return flows.map((flow) => {
     const phase: TrafficPhase = phaseOf.get(flow) ?? 'request'
     if (phase === 'request') return { ...flow, phase }
-    return { ...flow, phase, color: replyColorOf(flow.color) }
+    return { ...flow, phase, color: flow.replyColor || replyColorOf(flow.color) }
   })
 }
 

@@ -123,6 +123,27 @@ describe('traffic activity tracker', () => {
     expect(reset[0].filters[0].packets).toBe(1)
     expect(tracker.active(4000 + 2499)).toHaveLength(1)
   })
+
+  it('honors the rule timeout (ms) as the flow highlight lifetime', () => {
+    const tracker = createTrafficActivityTracker(2500)
+    const timed = (packets: number) => [
+      {
+        nodeId: 2,
+        ifaceId: '2',
+        filters: [{ uuid: 'f1', packets, bytes: packets * 60, color: '#38bdf8', title: 'icmp', timeout: 5000 }]
+      }
+    ]
+    const t0 = 1000
+    expect(tracker.push(timed(1), t0)).toHaveLength(1)
+    // 规则 timeout=5000 时，超过默认的 2.5s 仍然保持活跃
+    expect(tracker.active(t0 + 4000)).toHaveLength(1)
+    expect(tracker.nextExpiry(t0)).toBe(t0 + 5000)
+    expect(tracker.active(t0 + 5000)).toHaveLength(0)
+    // 期间有新命中则重新计时
+    tracker.push(timed(2), t0 + 3000)
+    expect(tracker.active(t0 + 7000)).toHaveLength(1)
+    expect(tracker.active(t0 + 8000)).toHaveLength(0)
+  })
 })
 
 const flow = (over: Partial<TrafficFlow> = {}): TrafficFlow => ({
@@ -182,6 +203,31 @@ describe('traffic phase annotation', () => {
     expect(reply).not.toBe('#38bdf8')
     expect(replyColorOf('#38bdf8')).toBe(reply)
     expect(replyColorOf('not-a-color')).toBe('#fb7185')
+  })
+
+  it('prefers a custom reply color override for reply flows', () => {
+    const mapped = mapTrafficMatches(
+      [{ nodeId: 1, ifaceId: '1', filters: [{ uuid: 'f1', packets: 3, bytes: 180, color: '#38bdf8', title: 'icmp' }] }],
+      topology,
+      ifaceNames,
+      {},
+      { f1: '#ff8800' }
+    )
+    expect(mapped[0].replyColor).toBe('#ff8800')
+
+    const flows = annotateTrafficPhases(
+      [
+        flow({ ingressNodeId: 1, egressNodeId: 2, replyColor: '#ff8800' }),
+        flow({ ingressNodeId: 2, egressNodeId: 1, replyColor: '#ff8800' })
+      ],
+      { '2|e0/0': 1500, '1|e0/0': 2000 }
+    )
+    const from2 = flows.find((f) => f.ingressNodeId === 2)!
+    const from1 = flows.find((f) => f.ingressNodeId === 1)!
+    expect(from2.phase).toBe('request')
+    expect(from2.color).toBe('#38bdf8')
+    expect(from1.phase).toBe('reply')
+    expect(from1.color).toBe('#ff8800')
   })
 })
 

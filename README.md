@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.4.8** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.4.9** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.4.8）
+## 功能（v1.4.9）
 
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
@@ -41,7 +41,7 @@
   - **Telnet**：xterm.js + 网络工程师风格厂商语法高亮。
   - **VNC**：Direct Console 下走本地 `127.0.0.1` WebSocket ↔ RFB TCP 透传；HTML5 Console 下走控制台票据 + `/console-ws` 原生 RFB 流经本地代理透传，noVNC 渲染，支持密码认证与自适应缩放。
   - **RDP**：EVE 7.4 `mode=guac` 控制台票据 + Guacamole 客户端，支持鼠标、键盘与自适应画面（实现参考本人开发的 EVE-NG Lab Exam，Caigou / NarakuEric，CC BY-NC-SA 4.0）。
-- **终端语法高亮（网络工程师风格）**：自动识别或手动指定 **Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS**，对配置与命令输出着色：提示符（主机名 / 模式）、配置关键字、接口名（GigabitEthernet / Vlanif / Eth-Trunk / ge- / xe- / s / pos 等）、IPv4 / IPv6 与掩码、MAC 地址、数字（VLAN / AS / 开销）、`description` 文本、`!` / `#` 注释、`no` / `undo` / `shutdown`、错误信息、`up/down` 等状态词。识别依据节点镜像名提示 + 实际输出中的提示符与命令特征；可在外观面板切换为指定厂商或关闭。
+- **终端语法高亮（网络工程师风格）**：固定为自动识别 **Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS**（不再提供手动切换或关闭），对配置与命令输出着色：提示符（主机名 / 模式）、配置关键字、接口名（GigabitEthernet / Vlanif / Eth-Trunk / ge- / xe- / s / pos 等）、IPv4 / IPv6 与掩码、MAC 地址、数字（VLAN / AS / 开销）、`description` 文本、`!` / `#` 注释、`no` / `undo` / `shutdown`、错误信息、`up/down` 等状态词。识别依据节点镜像名提示 + 实际输出中的提示符与命令特征。
 - **窗口控制台（多标签）**：节点会加入同一个无边框深色独立窗口的标签栏；**按住标题栏 / 标签栏空白处可拖动窗口**（标签与按钮不拦截拖动），标签可拖拽换序（拖到目标标签前 / 后释放即可重排）。窗口内可多标签切换、关闭单个标签、重连、最小化/关闭；同一节点已打开时聚焦已有标签，不重复开；关闭最后一个标签时窗口自动关闭。
 - **控制台模式**（随所选服务器分别保存，**只在登录页选择**；顶栏与外观面板不再提供切换）：
   - **Direct Console**：直接连接节点 `telnet://host:port`（默认，适用于自托管 EVE）。
@@ -49,7 +49,7 @@
 - **外观与字体**：顶栏画笔按钮打开「外观与字体」，即时生效并保存在本机（不包含控制台模式）：
   - 主题 4 套：极简白（默认）、深空黑、海盐、暖砂；应用界面、Element Plus 弹层、拓扑画布内核（底色/网格/节点文字）与终端配色一起切换。
   - 界面字体 5 种（系统默认 / 微软雅黑 / 思源黑体 / 等线 / 宋体），代码与终端字体 5 种（JetBrains Mono / Cascadia Code / Consolas / Fira Code / Courier New），终端字号 12–18 px；已打开的终端会实时更新字体与配色。
-  - 终端语法高亮：自动识别（默认）/ Cisco IOS / Huawei VRP / H3C Comware / Juniper Junos / Ruijie RGOS / 关闭；切换后对后续输出立即生效。
+  - 终端语法高亮固定为自动识别（厂商由镜像名提示 + 提示符 / 命令特征判断），外观面板不再提供高亮模式选择。
 - **多窗口报文捕获（capture-agent 1.4.3）**：节点卡片「报文捕获」为所选节点打开专属捕获窗口，多个节点可同时捕获，新窗口自动错开位置避免互相覆盖、可分别移动到不同屏幕与收进右下角胶囊；画布工具栏「报文捕获」打开通用窗口：
   - 选择运行中的节点与接口 → 开始抓包：桌面端通过 EVE 登录 Cookie 调用 EVE 主机上的 `capture-agent`（`/api/capture-web/`），由它在节点接口对应的 tap 上运行 `tcpdump`；实时推送**完整报文**（每包线上字节，不再截断预览）。
   - **BPF 抓包过滤器**：开始捕获前可填 libpcap 语法（如 `icmp`、`tcp port 179`、`udp or tcp`、`host 10.0.0.1`），输入框旁的「帮助」按钮打开应用内 BPF 语法帮助（常用示例与协议 / 主机 / 端口 / 逻辑组合语法，点击即可填入，并可跳转 Emulatedlab 的 BPF 语法在线手册）；agent 先用 `tcpdump -d` 校验，非法语法直接报错且不启动；捕获期间锁定不可改。
@@ -65,8 +65,8 @@
   - **报文重放**：选中报文在详情栏点「重放」，选择目标接口（运行中节点的接口，默认抓包接口）后把原始帧（源/目的 MAC、IP、载荷保持原样）通过 AF_PACKET 注入该接口对应的 tap；结果提示字节数与 tap 名。
   - **导出 pcap**：把完整报文保存为 `.pcap`（可用 Wireshark 打开）；抓包弹窗支持拖动，并可缩小到右下角胶囊（抓包继续运行）。
 - **界面**：侧边栏支持收起与展开并记忆状态：侧边栏标题右侧有「收起」按钮，收起后点顶栏左上角高亮的「展开侧边栏」按钮即可恢复；顶栏、侧栏、视图切换、画布工具栏、逻辑拓扑工具、检查器、抓包 / 追踪流 / 报文详情与独立控制台的所有按钮、复选与单选控件统一使用 Element Plus 组件（不使用原生 HTML 按钮 / 输入框，也不出现 Windows 原生按钮样式）。
-- **线缆流量方向与过滤规则**：「更多 → 流量过滤规则」可按 EVE Pro `/filter` 接口增删改查并激活 BPF/显示过滤规则，激活后不打开报文捕获窗口也能由 `/traffic-ws` 驱动线缆流光；画布工具栏「流量」开关同时支持两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则颜色；② 直接复用报文捕获窗口的实时报文，按协议着色（ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。开始捕获时会自动开启「流量」开关并跨窗口同步；在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。未打开报文捕获时，若 EVE 端已配置流量洞察过滤规则，`/traffic-ws` 也会独立驱动流光；删除规则后会自动同步 EVE 激活集并清空旧命中，流光立即消失。
-  - **去程（发包）/ 回程（回包）区分**：同一链路两方向分车道（法线偏移 ±2.6px）并行，去程用过滤规则色、**回程用色相旋转 150° 的对比色**（如青蓝 `#38bdf8` ↔ 洋红 `#f8385d`），去程实心、回程空心白底，方向一眼可辨；相位由 `/traffic-ws` 首次出现时间或抓包报文分类（ICMP Echo request/reply、TCP SYN/SYN-ACK、ARP who-has/is-at、DNS 端口等）判定；画布底部图例同步显示「去程（发包）」「回程（回包）」。
+- **线缆流量方向与过滤规则**：**显示流光的前提是先在「更多 → 流量过滤规则」配置并启用至少一条规则**——没有已启用规则时不连接 `/traffic-ws`、不显示任何流光，画布底部的「去程 / 回程」图例也一并隐藏；删除全部规则后立即清空命中、流光与图例，不再残留。规则弹窗支持 BPF / 显示过滤表达式、名称、**去程颜色、回程颜色（默认自动取对比色，可自定义，亦可一键恢复自动）、高亮时长（即 EVE 过滤规则 `timeout`，默认 5000 ms，可调 1000–60000 ms）** 与启用开关，弹窗列表用圆点（去程）/ 菱形（回程）同时展示双色。画布工具栏「流量」开关驱动两路数据：① 旁听 EVE Pro `/traffic-ws` + `/labs/{lab}/filter` 的规则命中与规则颜色；② 复用报文捕获窗口的实时报文（逐包刷新，按匹配规则的规则色 / 回程色着色，无匹配规则时用协议色：ARP 橙 / ICMP 青 / TCP 绿 / UDP 紫等）并按 MAC 与学习到的本端 MAC 判向。开始捕获时会自动开启「流量」开关并跨窗口同步；在原生线缆上叠加带方向流光与移动光点，共享网络链路按无方向呼吸显示，EVE 线缆自身颜色来自 `/topology` 的 `color` 字段并保持原样。命中后流光按该规则的「高亮时长」保持并持续循环动画，期间再次命中自动续期，超时后自动消失；只有一条规则且未命中协议关键字时按该规则着色。
+  - **去程（发包）/ 回程（回包）区分**：同一链路两方向分车道（法线偏移 ±2.6px）并行，去程用过滤规则色、**回程用该规则自定义的回程色，未自定义时自动取规则色相旋转 150° 的对比色**（如青蓝 `#38bdf8` ↔ 洋红 `#f8385d`），去程实心、回程空心白底，方向一眼可辨；相位由 `/traffic-ws` 首次出现时间或抓包报文分类（ICMP Echo request/reply、TCP SYN/SYN-ACK、ARP who-has/is-at、DNS 端口等）判定；画布底部图例仅在有已启用规则时显示「去程（发包）」「回程（回包）」，颜色实时取自规则（含自定义回程色）。
   - **四种流光动画样式**（外观与字体 → 流量动画，选择即生效并保存在本机）：**流星**（亮头 + 多层半透明拖尾，去程长尾实心、回程短尾空心）、**数据包**（Cisco Packet Tracer 风格小信封，去程实心、回程白底描边）、**箭头**（连续 chevron 箭头）、**虚线**（双色虚线流动）。
 - **无线覆盖（只读可视化）**：画布工具栏「无线」开关按 CML 路径损耗模型（RSSI = 20 − (40 + 30·log10(d))，0.5 m/画布单位）在运行中的 AP 模板节点周围绘制核心 / 中 / 外环（外环约 430px，单一固定半径），并在 STA 节点旁显示最佳关联 AP 的 RSSI 与区域；**不会自动改写 EVE 实验连线**。
 - **会话超时自动续期**：EVE 返回 `90001` / `401`（会话自然超时）且已保存密码时自动重新登录并重试一次；账号被其他终端顶掉（`412` / `90014`）不自动重登，中文提示回到登录页。
@@ -108,7 +108,7 @@ bash /tmp/eve-desktop-agent/install.sh --uninstall  # 卸载并恢复 Apache 配
 npm install
 npm run dev        # 开发模式（electron-vite dev）
 npm run typecheck  # vue-tsc + tsc
-npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、流量活跃追踪、控制台语法高亮、更新验签/下载校验等 79 项
+npm test           # vitest：UNL 合成、数据归一化、配置集键、逻辑拓扑映射、H5 帧协议、深度报文解析/显示过滤/追踪流、流量活跃追踪、控制台语法高亮、更新验签/下载校验等 81 项
 npm run build      # 类型检查 + 构建到 out/
 npm run preview    # 以构建产物启动
 npm run release    # 构建 Windows NSIS 安装版 + 生成并签名 updates/latest.json
@@ -157,7 +157,7 @@ EVE_URL=https://<server> EVE_USER=<user> EVE_PASS=<password> node scripts/smoke-
 - **节点 / 网络位置写回 EVE（已启用）**：EVE 网页端拖动节点使用未公开接口 `PUT /labs/{lab}/nodes`，body 为 `[{ id, left, top }]`（如 `[{"id":"1","left":700,"top":300}]`）；可见网络用 `PUT /labs/{lab}/networks/{id}` body `{ left, top }`。两者在 Pro 7.4 临时实验上实测返回 201 且坐标生效。与预配切换一样，写回请求在客户端与工作区两级队列中**串行**执行，避免并发 PUT 互相覆盖；先乐观更新本机快照，失败则回滚并重新读取 EVE。助手插件的做法相同（它注入 EVE 页面，借用 EVE 自身拖动的 `PUT /nodes` 请求，并通过主世界桥接更新 EVE Vue 画布状态）。
 - **更新中心（1.0.0，已实现并发布验证）**：主进程 `src/main/update-source.ts` 负责 GitHub Releases / 仓库清单读取、版本比较与 Ed25519 验签；`src/main/update-download.ts` 使用 Chromium `net.fetch`（遵循系统代理）多通道下载并校验 SHA512；`src/main/updater.ts` 通过 NSIS `/S` 静默安装完成覆盖升级，并把临时目录放在应用安装盘避免跨盘符重命名失败。官方更新源 `NarakuEric/EVE-NG-Desktop` 在编译期经 `build-meta.cjs` 注入主进程，公钥位于 `signing/public-key.json`。
 - **应用内抓包（capture-agent 1.4.3，已实现并部署验证）**：官方 API 只提供 EVE 内置抓包（RDP 打开抓包容器的 Wireshark），不返回原始 pcap；本项目在 EVE 主机部署自研 `agent/eve-capture-agent.py`（Python 3 标准库 + `tcpdump`），经 Apache 反代 `/api/capture-web/` 复用 EVE 登录 Cookie 鉴权。实测环境（Ubuntu 24.04、Python 3.12、tcpdump 4.99.4、内核 7.1.1-eve-ksm+）：在临时实验（2 台 VPCS + bridge）上验证 BPF 过滤、完整报文实时推送、深层协议树、追踪流与重放（发往 PC2 tap 后 PC2 回复被重新捕获）。纯客户端抓包（Npcap）只能看到本机↔EVE 流量，抓不到实验内部链路。
-- **控制台语法高亮（0.4 新增）**：在共享模块 `src/shared/term-highlight.ts` 实现流式 ANSI 转换，保留设备原始转义序列（CSI / OSC 可跨数据块拆分）与全部原文，只插入 SGR 颜色；`ConsoleWriter`（`src/renderer/src/utils/console-writer.ts`）对没有换行的半行使用 28ms 刷新避免影响交互提示符。自动识别基于镜像名提示与文本特征评分（提示符、display/show、sysname、ge-/xe- 接口等），支持在设置中手动指定厂商，避免主机名自定义导致误判。
+- **控制台语法高亮（0.4 新增）**：在共享模块 `src/shared/term-highlight.ts` 实现流式 ANSI 转换，保留设备原始转义序列（CSI / OSC 可跨数据块拆分）与全部原文，只插入 SGR 颜色；`ConsoleWriter`（`src/renderer/src/utils/console-writer.ts`）对没有换行的半行使用 28ms 刷新避免影响交互提示符。自动识别基于镜像名提示与文本特征评分（提示符、display/show、sysname、ge-/xe- 接口等），固定为自动识别（已移除手动指定厂商 / 关闭选项），主机名自定义时由提示符与命令特征综合判断。
 
 ## 目录结构
 
@@ -193,7 +193,7 @@ EVE-NG Desktop/
 - 追踪流基于桌面端当前保留的最近 5000 条已捕获报文重组（更早的报文需导出 pcap 用 Wireshark 查看）；每方向上限 256 KB，界面最多渲染 128 KB；不解析 TLS 加密内容与 HTTP 正文语义，仅展示应用层载荷的 ASCII / Hex。
 - 报文重放为完整原始帧原样注入所选接口（不修改字段、不批量/定时重放）；重放请求发往节点接口时，节点是否响应取决于报文内容本身。
 - 应用内抓包依赖 capture-agent **1.4.3 及以上**（`install.sh` 可重复执行以升级）；0.4 起已移除逐包拦截功能与 agent 端对应接口。
-- 控制台语法高亮是终端显示层着色：按厂商关键字/正则高亮，不做完整 CLI 语法解析；更改高亮模式 / 厂商只影响之后写入的终端输出（历史回滚区不重新着色）；自动识别在自定义主机名或混合厂商输出时可能需手动指定。
+- 控制台语法高亮是终端显示层着色：按厂商关键字/正则高亮，不做完整 CLI 语法解析；高亮固定为自动识别（不再提供手动指定），自定义主机名或混合厂商输出时按提示符与命令特征综合判断。
 - 控制台默认只在独立无边框窗口打开，最小化可收进右下角胶囊；不再提供底部控制台。
 - 拓扑锁定按实验路径保存在本机 Local Storage，只阻止本应用拖动写回，不会锁定 EVE 网页端或阻止其他客户端修改实验。
 - 在线拓扑由 `/nodes`、`/networks`、`/topology` 合成；画布对象（textobject / lineobject）与图片对象（pictures 对象层）暂不渲染。

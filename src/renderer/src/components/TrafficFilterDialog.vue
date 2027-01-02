@@ -4,6 +4,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, QuestionFilled, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { errorMessage, unwrap } from '@/api'
 import BpfHelpDialog from './BpfHelpDialog.vue'
+import { replyColorOf } from '@shared/traffic-map'
+import { loadReplyColorOverrides, saveReplyColorOverride } from '@/stores/traffic'
 import type { TrafficFilterInfo, TrafficFilterInput } from '@shared/types'
 
 const bpfHelpVisible = ref(false)
@@ -20,24 +22,64 @@ const visible = computed({
 })
 
 const filters = ref<TrafficFilterInfo[]>([])
+const replyOverrides = ref<Record<string, string>>({})
 const loading = ref(false)
 const saving = ref(false)
 const editingUuid = ref('')
-const form = ref<TrafficFilterInput>({
+interface FilterForm {
+  expr: string
+  title: string
+  color: string
+  /** 回程（回包）颜色；默认等于去程颜色的对比色 */
+  replyColor: string
+  enabled: boolean
+  timeout: number
+}
+const form = ref<FilterForm>({
   expr: '',
   title: '',
   color: '#38bdf8',
+  replyColor: replyColorOf('#38bdf8'),
   enabled: true,
   timeout: 5000
 })
 
 const editing = computed(() => Boolean(editingUuid.value))
+/** 回程颜色是否偏离自动对比色（偏离时才会保存为自定义回程色） */
+const replyCustom = computed(
+  () => form.value.replyColor.toLowerCase() !== replyColorOf(form.value.color || '#38bdf8').toLowerCase()
+)
+
+// 去程颜色变化时，如果回程仍是自动色则跟随更新为新的对比色
+watch(
+  () => form.value.color,
+  (next, prev) => {
+    if (!prev) return
+    const prevAuto = replyColorOf(prev || '#38bdf8').toLowerCase()
+    if (!form.value.replyColor || form.value.replyColor.toLowerCase() === prevAuto) {
+      form.value.replyColor = replyColorOf(next || '#38bdf8')
+    }
+  }
+)
+
+function refreshOverrides(): void {
+  replyOverrides.value = loadReplyColorOverrides(props.labPath)
+}
+
+function replyColorFor(item: TrafficFilterInfo): string {
+  return replyOverrides.value[item.uuid] || replyColorOf(item.color || '#38bdf8')
+}
+
+function resetReplyAuto(): void {
+  form.value.replyColor = replyColorOf(form.value.color || '#38bdf8')
+}
 
 async function load(): Promise<void> {
   if (!props.labPath) return
   loading.value = true
   try {
     filters.value = await unwrap(window.eve.traffic.filters(props.labPath))
+    refreshOverrides()
   } catch (err) {
     ElMessage.error(errorMessage(err))
   } finally {
@@ -47,15 +89,25 @@ async function load(): Promise<void> {
 
 function resetForm(): void {
   editingUuid.value = ''
-  form.value = { expr: '', title: '', color: '#38bdf8', enabled: true, timeout: 5000 }
+  form.value = {
+    expr: '',
+    title: '',
+    color: '#38bdf8',
+    replyColor: replyColorOf('#38bdf8'),
+    enabled: true,
+    timeout: 5000
+  }
 }
 
 function startEdit(item: TrafficFilterInfo): void {
   editingUuid.value = item.uuid
+  const color = item.color || '#38bdf8'
+  const override = replyOverrides.value[item.uuid]
   form.value = {
     expr: item.expr,
     title: item.title,
-    color: item.color || '#38bdf8',
+    color,
+    replyColor: override || replyColorOf(color),
     enabled: item.enabled !== 0,
     timeout: item.timeout || 5000
   }
@@ -64,15 +116,27 @@ function startEdit(item: TrafficFilterInfo): void {
 async function save(): Promise<void> {
   if (!form.value.expr?.trim() || saving.value || !props.labPath) return
   saving.value = true
-  const payload: TrafficFilterInput = JSON.parse(JSON.stringify(form.value))
+  const payload: TrafficFilterInput = {
+    expr: form.value.expr,
+    title: form.value.title,
+    color: form.value.color,
+    enabled: form.value.enabled,
+    timeout: form.value.timeout
+  }
+  const override = replyCustom.value && form.value.replyColor ? form.value.replyColor : null
   try {
+    let uuid = editingUuid.value
     if (editing.value) {
       await unwrap(window.eve.traffic.updateFilter(props.labPath, editingUuid.value, payload))
       ElMessage.success('已更新过滤规则')
     } else {
-      await unwrap(window.eve.traffic.addFilter(props.labPath, payload))
+      uuid = String(
+        (await unwrap(window.eve.traffic.addFilter(props.labPath, payload))) || ''
+      )
       ElMessage.success('已添加过滤规则')
     }
+    // 回程颜色保存在本机（EVE 规则只有单个颜色字段）
+    if (uuid) saveReplyColorOverride(props.labPath, uuid, override)
     resetForm()
     await load()
     emit('changed')
@@ -95,6 +159,7 @@ async function remove(item: TrafficFilterInfo): Promise<void> {
   }
   try {
     await unwrap(window.eve.traffic.deleteFilter(props.labPath, item.uuid))
+    saveReplyColorOverride(props.labPath, item.uuid, null)
     // 同步 EVE 侧已激活规则集，避免被删除的规则继续通过 /traffic-ws 推送旧命中
     await window.eve.traffic.activateFilters(props.labPath).catch(() => undefined)
     if (editingUuid.value === item.uuid) resetForm()
@@ -145,13 +210,43 @@ watch(visible, (open) => {
           <el-button text size="small" :icon="QuestionFilled" @click="bpfHelpVisible = true">帮助</el-button>
         </el-tooltip>
         <el-input v-model="form.title" size="small" placeholder="名称（可选）" style="width: 150px" />
-        <el-color-picker v-model="form.color" size="small" />
-        <el-checkbox v-model="form.enabled" size="small">启用</el-checkbox>
-        <el-button size="small" :icon="editing ? Edit : Plus" :loading="saving" :disabled="!form.expr?.trim()" @click="save">
-          {{ editing ? '保存修改' : '添加规则' }}
-        </el-button>
-        <el-button v-if="editing" size="small" @click="resetForm">取消</el-button>
       </div>
+
+      <div class="flt-style">
+        <div class="flt-field">
+          <label>去程颜色</label>
+          <el-color-picker v-model="form.color" size="small" />
+        </div>
+        <div class="flt-field">
+          <label>回程颜色</label>
+          <el-color-picker v-model="form.replyColor" size="small" />
+          <el-button v-if="replyCustom" text size="small" class="flt-auto" @click="resetReplyAuto">恢复自动</el-button>
+        </div>
+        <div class="flt-field">
+          <label>高亮时长</label>
+          <el-input-number
+            v-model="form.timeout"
+            size="small"
+            :min="1000"
+            :max="60000"
+            :step="1000"
+            controls-position="right"
+            style="width: 108px"
+          />
+          <span class="flt-unit">ms</span>
+        </div>
+        <el-checkbox v-model="form.enabled" size="small">启用</el-checkbox>
+        <div class="flt-style-actions">
+          <el-button size="small" :icon="editing ? Edit : Plus" :loading="saving" :disabled="!form.expr?.trim()" @click="save">
+            {{ editing ? '保存修改' : '添加规则' }}
+          </el-button>
+          <el-button v-if="editing" size="small" @click="resetForm">取消</el-button>
+        </div>
+      </div>
+      <p class="flt-hint">
+        去程（发包）使用规则颜色；回程（回包）默认自动取对比色，也可自行指定。高亮时长即 EVE 过滤规则的
+        timeout：命中后线缆流光保持该时长，期间再次命中会自动续期；未配置已启用规则时不会显示任何流光。
+      </p>
 
       <div class="flt-list-head">
         <span>已配置 {{ filters.length }} 条规则</span>
@@ -165,7 +260,10 @@ watch(visible, (open) => {
       <div v-else-if="!filters.length" class="flt-empty">还没有过滤规则；添加并激活后，无需打开报文捕获也能在线缆上看到流光。</div>
       <div v-else class="flt-list">
         <div v-for="item in filters" :key="item.uuid" class="flt-row">
-          <i class="flt-dot" :style="{ background: item.color || '#38bdf8' }"></i>
+          <span class="flt-dots" title="去程 / 回程颜色">
+            <i class="flt-dot" :style="{ background: item.color || '#38bdf8' }"></i>
+            <i class="flt-dot rep" :style="{ background: replyColorFor(item) }"></i>
+          </span>
           <div class="flt-main">
             <b>{{ item.title || item.expr }}</b>
             <code>{{ item.expr }}</code>
@@ -198,6 +296,44 @@ watch(visible, (open) => {
     flex: 1;
     min-width: 220px;
   }
+}
+
+.flt-style {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--panel-2);
+}
+
+.flt-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.flt-unit {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.flt-style-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.flt-hint {
+  margin: -4px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--text-3);
 }
 
 .flt-list-head {
@@ -241,11 +377,23 @@ watch(visible, (open) => {
   background: var(--panel-2);
 }
 
+.flt-dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .flt-dot {
   flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
+
+  &.rep {
+    border-radius: 2px;
+    transform: rotate(45deg);
+  }
 }
 
 .flt-main {

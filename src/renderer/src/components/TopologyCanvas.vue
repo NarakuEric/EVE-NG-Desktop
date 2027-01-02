@@ -14,7 +14,6 @@ import { consoleConnectKindOf } from '@shared/console'
 import { useSessionStore } from '@/stores/session'
 import { useTrafficStore } from '@/stores/traffic'
 import { buildWirelessOverlay } from '@shared/wireless'
-import { replyColorOf } from '@shared/traffic-map'
 import LogicalTopologyView from './LogicalTopologyView.vue'
 
 const workspace = useWorkspaceStore()
@@ -24,10 +23,23 @@ const ui = useUiStore()
 const appearance = useAppearanceStore()
 const session = useSessionStore()
 const traffic = useTrafficStore()
-/** 图例示意色：去程用默认规则色，回程用同一规则色旋转后的对比色 */
-const flowLegend = {
-  request: '#38bdf8',
-  reply: replyColorOf('#38bdf8')
+/** 图例颜色取自流量过滤规则（无已启用规则时为 null，图例隐藏） */
+const flowLegend = computed(() => traffic.legend)
+/** 流量开关：未配置过滤规则时提示先配置规则 */
+function toggleTraffic(): void {
+  if (!traffic.enabled && !traffic.hasRules) {
+    ElMessage.info('请先在「更多 → 流量过滤规则」中配置并激活规则，线缆才会显示对应协议的流量流光')
+  }
+  void traffic.toggle()
+}
+/** 流量重绘节流：多条命中 / 逐包抓包时合并为一次覆盖层重建，避免动画每包重启造成闪烁 */
+let trafficPostTimer: ReturnType<typeof setTimeout> | null = null
+function schedulePostTraffic(): void {
+  if (trafficPostTimer) return
+  trafficPostTimer = setTimeout(() => {
+    trafficPostTimer = null
+    if (kernelReady.value) postTraffic()
+  }, 70)
 }
 
 const iframe = ref<HTMLIFrameElement | null>(null)
@@ -361,7 +373,7 @@ watch(
 watch(
   () => traffic.version,
   () => {
-    if (kernelReady.value) postTraffic()
+    schedulePostTraffic()
   }
 )
 
@@ -385,6 +397,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage)
   canvasObserver?.disconnect()
   if (fitTimer) clearTimeout(fitTimer)
+  if (trafficPostTimer) clearTimeout(trafficPostTimer)
   traffic.dispose()
 })
 
@@ -481,8 +494,8 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量方向：去程（发包）用规则色，回程（回包）用对比色；动画样式（流星 / 数据包 / 箭头 / 虚线）在「外观与字体」中切换；由 EVE 流量洞察或报文捕获驱动"
-        @click="traffic.toggle()"
+        title="线缆流量方向：需先在「更多 → 流量过滤规则」配置并激活规则；去程（发包）用规则色，回程（回包）用规则的回程色（默认自动对比色）；动画样式在「外观与字体」中切换"
+        @click="toggleTraffic"
       >
         流量
       </el-button>
@@ -493,13 +506,13 @@ defineExpose({ fit })
       <span class="legend-item"><i class="status-dot st-2"></i>运行中</span>
       <span class="legend-item"><i class="status-dot st-1"></i>启动中</span>
       <span class="legend-item"><i class="status-dot"></i>已停止</span>
-      <template v-if="traffic.enabled">
+      <template v-if="traffic.enabled && flowLegend">
         <span class="legend-sep" aria-hidden="true"></span>
-        <span class="legend-item flow-item" title="去程：发出的请求报文方向（规则色）">
-          <i class="flow-dot flow-req" :style="{ background: flowLegend.request }"></i>去程（发包）
+        <span class="legend-item flow-item" title="去程：发出的请求报文方向（过滤规则颜色）">
+          <i class="flow-dot flow-req" :style="{ background: flowLegend?.request || '#38bdf8' }"></i>去程（发包）
         </span>
-        <span class="legend-item flow-item" title="回程：返回的应答报文方向（同一规则色的对比色）">
-          <i class="flow-dot flow-rep" :style="{ background: flowLegend.reply }"></i>回程（回包）
+        <span class="legend-item flow-item" title="回程：返回的应答报文方向（规则自定义回程色，默认自动取对比色）">
+          <i class="flow-dot flow-rep" :style="{ background: flowLegend?.reply || '#fb7185' }"></i>回程（回包）
         </span>
       </template>
     </div>

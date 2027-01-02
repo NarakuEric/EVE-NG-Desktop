@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { normalizeHighlightMode, type TermHighlightMode } from '@shared/term-highlight'
+import type { TermHighlightMode } from '@shared/term-highlight'
 
 export type ThemeId = 'light' | 'dark' | 'ocean' | 'warm'
 export type UiFontId = 'system' | 'yahei' | 'noto' | 'dengxian' | 'song'
@@ -95,7 +95,7 @@ export interface AppearanceState {
   uiFont: UiFontId
   monoFont: MonoFontId
   termFontSize: number
-  /** 控制台终端语法高亮：auto 自动识别厂商，off 关闭，或手动指定厂商 */
+  /** 控制台终端语法高亮：固定为 auto 自动识别厂商（不再提供手动选择 / 关闭） */
   termHighlight: TermHighlightMode
 }
 
@@ -233,7 +233,8 @@ export function readAppearance(): AppearanceState {
       uiFont: normalizeUiFont(parsed.uiFont),
       monoFont: normalizeMonoFont(parsed.monoFont),
       termFontSize: normalizeTermSize(parsed.termFontSize),
-      termHighlight: normalizeHighlightMode(parsed.termHighlight)
+      // 终端语法高亮固定为自动识别，忽略旧版本保存的手动厂商 / 关闭设置
+      termHighlight: 'auto'
     }
   } catch {
     return { theme: 'light', uiFont: 'system', monoFont: 'jetbrains', termFontSize: 13, termHighlight: 'auto' }
@@ -279,7 +280,7 @@ export const useAppearanceStore = defineStore('appearance', {
         uiFont: this.uiFont,
         monoFont: this.monoFont,
         termFontSize: this.termFontSize,
-        termHighlight: this.termHighlight
+        termHighlight: 'auto'
       }
       applyAppearance(snapshot)
       try {
@@ -302,10 +303,6 @@ export const useAppearanceStore = defineStore('appearance', {
     },
     setTermFontSize(size: number): void {
       this.termFontSize = normalizeTermSize(size)
-      this.persist()
-    },
-    setTermHighlight(mode: TermHighlightMode): void {
-      this.termHighlight = normalizeHighlightMode(mode)
       this.persist()
     }
   }
