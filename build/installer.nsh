@@ -34,6 +34,11 @@ Var eveVersionRelation   ; 0=相同  1=已装版本更新  2=本安装包更新
 Var eveAuthorLine        ; 维护者与官方仓库，安装器每页都显示
 
 !macro customInit
+  ; 升级安装前结束仍在运行的旧版应用（例如旧版主进程异常弹窗未关闭、exe 仍被占用）。
+  ; 否则 NSIS 卸载旧版本时无法删除安装目录中的 exe，报 "Failed to uninstall old application files"。
+  ExecWait 'taskkill /F /IM "EVE-NG Desktop.exe" /T' $2
+  Sleep 400
+
   StrCpy $eveInstalledVersion ""
   StrCpy $eveInstalledHive ""
   StrCpy $eveVersionRelation "0"

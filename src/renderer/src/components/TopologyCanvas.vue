@@ -149,8 +149,8 @@ function postTraffic(): void {
   post({
     type: 'traffic',
     enabled: traffic.enabled,
-    flows: traffic.flows,
-    pulses: traffic.pulses,
+    // Pinia state 中的数组是响应式 Proxy，不能直接结构化克隆跨 iframe 发送，必须展开成普通对象
+    pulses: traffic.pulses.map((pulse) => ({ ...pulse })),
     style: traffic.style
   })
 }

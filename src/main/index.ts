@@ -66,6 +66,12 @@ function preloadPath(): string {
   return join(__dirname, '../preload/index.js')
 }
 
+/** 主窗口关闭过程中其 BrowserWindow 对象可能尚未置空但已被销毁，发送前必须同时检查两处 */
+function sendToMainWindow(channel: string, ...args: unknown[]): void {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
+  mainWindow.webContents.send(channel, ...args)
+}
+
 function rendererLocation(mode: string): { url?: string; query?: Record<string, string> } {
   const query: Record<string, string> = { mode }
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -81,7 +87,7 @@ function detachedRendererLocation(): { url?: string; query?: Record<string, stri
 }
 
 function sendDetachedTabs(focusTabId?: string | null): void {
-  if (!detachedWindow || detachedWindow.isDestroyed()) return
+  if (!detachedWindow || detachedWindow.isDestroyed() || detachedWindow.webContents.isDestroyed()) return
   detachedWindow.webContents.send('window-console:tabs', {
     tabs: detachedTabs.map((tab) => ({ ...tab })),
     focusTabId: focusTabId ?? null
@@ -117,7 +123,7 @@ function ensureDetachedWindow(): BrowserWindow {
     if (!win.isDestroyed()) win.show()
   })
   win.webContents.on('did-finish-load', () => {
-    if (detachedWindow === win) sendDetachedTabs()
+    if (detachedWindow === win && !win.isDestroyed() && !win.webContents.isDestroyed()) sendDetachedTabs()
   })
   win.on('closed', () => {
     consoles.disposeOwner(ownerId)
@@ -125,7 +131,7 @@ function ensureDetachedWindow(): BrowserWindow {
       detachedWindow = null
       detachedTabs.length = 0
       detachedOwnerId = 0
-      mainWindow?.webContents.send('capsule:remove', 'console')
+      sendToMainWindow('capsule:remove', 'console')
     }
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -281,7 +287,7 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
       presetIfaceId: opts.ifaceId ?? null
     }
     existing.win.webContents.send('capture-window:init', existing.init)
-    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+    sendToMainWindow('capsule:remove', captureCapsuleId(key))
     return existing
   }
   const bounds = nextCaptureBounds()
@@ -319,7 +325,7 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
     }
   })
   win.webContents.on('did-finish-load', () => {
-    if (captureWindows.get(key) !== entry) return
+    if (captureWindows.get(key) !== entry || win.isDestroyed() || win.webContents.isDestroyed()) return
     win.webContents.send('workspace:sync', sharedWorkspace)
     win.webContents.send('traffic:enabled', sharedTrafficEnabled)
     win.webContents.send('capture-window:init', entry.init)
@@ -328,7 +334,7 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
   win.on('resized', () => saveCaptureBounds(win))
   win.on('closed', () => {
     if (captureWindows.get(key) === entry) captureWindows.delete(key)
-    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+    sendToMainWindow('capsule:remove', captureCapsuleId(key))
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => {
@@ -349,7 +355,7 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
   } else {
     void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
-  mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+  sendToMainWindow('capsule:remove', captureCapsuleId(key))
   return entry
 }
 
@@ -824,7 +830,7 @@ function registerIpc(): void {
   )
   ipcMain.handle('window-console:minimize-capsule', () => {
     if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.hide()
-    mainWindow?.webContents.send('capsule:upsert', {
+    sendToMainWindow('capsule:upsert', {
       id: 'console',
       label: '控制台',
       hint: `${detachedTabs.length} 标签`
@@ -832,7 +838,7 @@ function registerIpc(): void {
     return { ok: true, data: true }
   })
   ipcMain.handle('window-console:restore', () => {
-    mainWindow?.webContents.send('capsule:remove', 'console')
+    sendToMainWindow('capsule:remove', 'console')
     if (detachedWindow && !detachedWindow.isDestroyed()) {
       if (detachedWindow.isMinimized()) detachedWindow.restore()
       detachedWindow.show()
@@ -912,7 +918,7 @@ function registerIpc(): void {
   ipcMain.handle('capture-window:minimize-capsule', (event) => {
     const entry = captureEntryOf(event.sender)
     if (entry) entry.win.hide()
-    mainWindow?.webContents.send('capsule:upsert', {
+    sendToMainWindow('capsule:upsert', {
       id: captureCapsuleId(entry?.key || 'general'),
       label: entry?.label ? `报文捕获 · ${entry.label}` : '报文捕获',
       hint: '报文捕获已缩小'
@@ -922,7 +928,7 @@ function registerIpc(): void {
   ipcMain.on('capture-window:update-capsule', (event, hint: string) => {
     const entry = captureEntryOf(event.sender)
     if (!entry) return
-    mainWindow?.webContents.send('capsule:upsert', {
+    sendToMainWindow('capsule:upsert', {
       id: captureCapsuleId(entry.key),
       label: `报文捕获 · ${entry.label}`,
       hint: String(hint || '已打开')
@@ -934,7 +940,7 @@ function registerIpc(): void {
     if (!entry || entry.win.isDestroyed()) {
       return { ok: false, error: { kind: 'fail', message: '报文捕获窗口已关闭' } }
     }
-    mainWindow?.webContents.send('capsule:remove', captureCapsuleId(key))
+    sendToMainWindow('capsule:remove', captureCapsuleId(key))
     if (entry.win.isMinimized()) entry.win.restore()
     separateCaptureWindow(entry.win)
     entry.win.show()
@@ -1006,10 +1012,11 @@ function createWindow(): void {
 
   mainWindow.on('closed', () => {
     captureStreams.closeAll('窗口已关闭')
+    // 先置空再关闭子窗口，避免子窗口 closed 回调向已销毁的主窗口发消息
+    mainWindow = null
     if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
     for (const entry of captureWindows.values()) if (!entry.win.isDestroyed()) entry.win.close()
     consoles.disposeAll()
-    mainWindow = null
   })
 }
 
