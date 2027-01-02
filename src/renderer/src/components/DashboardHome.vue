@@ -26,9 +26,9 @@ const gauges = computed(() => {
   const s = session.status
   const list: { key: string; label: string; value: number; hint: string }[] = []
   const cpu = toPercent(s.cpu)
-  if (cpu !== null) list.push({ key: 'cpu', label: 'CPU 使用率', value: cpu, hint: '宿主机实时负载' })
+  if (cpu !== null) list.push({ key: 'cpu', label: 'CPU 占用', value: cpu, hint: '服务器实时负载' })
   const mem = toPercent(s.mem)
-  if (mem !== null) list.push({ key: 'mem', label: '内存占用', value: mem, hint: 'EVE-NG 节点内存使用' })
+  if (mem !== null) list.push({ key: 'mem', label: '内存占用', value: mem, hint: '服务器内存使用' })
   const disk = toPercent(s.disk)
   if (disk !== null) {
     const avail = Number(s.diskavailable)
@@ -36,7 +36,7 @@ const gauges = computed(() => {
       key: 'disk',
       label: '磁盘占用',
       value: disk,
-      hint: Number.isFinite(avail) && avail > 0 ? `剩余可用约 ${avail.toFixed(0)} GB` : '实验存储卷使用'
+      hint: Number.isFinite(avail) && avail > 0 ? `剩余可用约 ${avail.toFixed(0)} GB` : '服务器磁盘使用'
     })
   }
   return list
@@ -73,14 +73,14 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
   <div class="dashboard">
     <div class="dash-head">
       <div>
-        <p class="eyebrow">WORKBENCH</p>
-        <h1>欢迎回来，{{ session.displayName || '同学' }}</h1>
-        <p class="sub">已连接至 <b class="mono">{{ session.serverHost }}</b>。从左侧实验库选择一个实验，即可查看拓扑并管理节点。</p>
+        <p class="eyebrow">工作台概览</p>
+        <h1>欢迎回来{{ session.displayName ? '，' + session.displayName : '' }}</h1>
+        <p class="sub">当前已连接 <b class="mono">{{ session.serverHost }}</b>。从左侧选择实验，即可查看拓扑并管理节点。</p>
       </div>
       <div class="home-folder">
         <span class="pulse" aria-hidden="true"></span>
         <div>
-          <small>默认目录</small>
+          <small>当前目录</small>
           <b class="mono ellipsis" :title="homeFolder">{{ homeFolder }}</b>
         </div>
       </div>
@@ -106,8 +106,8 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
 
     <div class="runtime-card">
       <div class="card-title">
-        <span>服务器节点运行概览</span>
-        <small>来自 EVE-NG 实时状态</small>
+        <span>节点运行概览</span>
+        <small>数据来自 EVE-NG 实时状态</small>
       </div>
       <div class="runtime-grid">
         <div v-for="item in runtime" :key="item.label" class="runtime-item">
@@ -123,33 +123,33 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
     <div class="start-card">
       <div class="card-title">
         <span>使用流程</span>
-        <small>结构编辑请在 EVE 网页端完成</small>
+        <small>拓扑结构请在 EVE-NG 网页端编辑</small>
       </div>
       <div class="steps">
         <div class="step">
           <span class="step-no">01</span>
           <el-icon class="step-icon"><Monitor /></el-icon>
           <b>选择实验</b>
-          <p>在左侧实验库进入文件夹，点击一个 <span class="mono">.unl</span> 实验。</p>
+          <p>在左侧展开文件夹，选择要打开的 <span class="mono">.unl</span> 实验。</p>
         </div>
         <div class="step-arrow" aria-hidden="true"></div>
         <div class="step">
           <span class="step-no">02</span>
           <el-icon class="step-icon"><Pointer /></el-icon>
           <b>查看拓扑</b>
-          <p>滚轮缩放、拖动平移；拖动节点即写回 EVE。</p>
+          <p>滚轮缩放、空白处拖动平移；拖动节点或网络会写回 EVE。</p>
         </div>
         <div class="step-arrow" aria-hidden="true"></div>
         <div class="step">
           <span class="step-no">03</span>
           <el-icon class="step-icon"><VideoPlay /></el-icon>
           <b>启停与控制台</b>
-          <p>启停节点，双击节点打开控制台。</p>
+          <p>在节点卡片中启动或停止节点，双击运行中的节点打开控制台。</p>
         </div>
       </div>
       <div class="start-note">
         <el-icon><Connection /></el-icon>
-        <span>新建实验、放置节点与连线请在 EVE 网页端完成。</span>
+        <span>新建实验、添加节点与连线请在 EVE-NG 网页端完成。</span>
       </div>
     </div>
   </div>

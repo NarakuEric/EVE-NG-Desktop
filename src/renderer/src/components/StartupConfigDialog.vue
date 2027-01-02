@@ -104,7 +104,7 @@ async function saveNodeConfig(): Promise<void> {
     )
     const node = nodes.value.find((n) => n.id === saveNodeId.value)
     await refresh()
-    ElMessage.success(`已将「${node?.name || saveNodeId.value}」的当前启动配置写入所选配置`)
+    ElMessage.success(`已把「${node?.name || saveNodeId.value}」的当前配置保存到所选启动配置`)
   } catch (err) {
     ElMessage.error(errorMessage(err))
   } finally {
@@ -143,8 +143,8 @@ watch(visible, (open) => {
         </el-button>
       </div>
 
-      <div class="sc-title">默认（Default） · 已有 {{ sets.length }} 个启动配置</div>
-      <div v-if="!sets.length" class="sc-empty">暂无单独添加的启动配置。</div>
+      <div class="sc-title">默认（Default） · 另有 {{ sets.length }} 个启动配置</div>
+      <div v-if="!sets.length" class="sc-empty">还没有自定义启动配置。</div>
       <div v-else class="sc-list">
         <div v-for="item in sets" :key="item.id" class="sc-row">
           <template v-if="editingId === Number(item.id)">
@@ -162,7 +162,7 @@ watch(visible, (open) => {
       </div>
 
       <template v-if="sets.length && nodes.length">
-        <div class="sc-title">保存节点当前启动配置到指定配置</div>
+        <div class="sc-title">把节点当前配置保存到指定启动配置</div>
         <div class="sc-save">
           <el-select v-model="saveNodeId" size="small" placeholder="节点">
             <el-option v-for="node in nodes" :key="node.id" :label="node.name" :value="node.id" />
@@ -172,7 +172,7 @@ watch(visible, (open) => {
             <el-option v-for="item in sets" :key="item.id" :label="item.name" :value="String(item.id)" />
           </el-select>
           <el-button size="small" :icon="Check" :loading="busy" :disabled="!saveNodeId || !saveSetId" @click="saveNodeConfig">
-            写入
+            保存
           </el-button>
         </div>
       </template>

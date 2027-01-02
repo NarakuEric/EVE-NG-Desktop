@@ -100,7 +100,7 @@ try {
   await page.waitForTimeout(700)
   const selected = await page.locator('.inspector .node-title h2').innerText().catch(() => '(未选中)')
   log('点击首个热点：', nodeId.slice(0, 30), '→ 检查器选中：', selected.trim())
-  if (selected === '(未选中)' || selected.includes('节点检查器')) throw new Error('点击热点未选中节点')
+  if (selected === '(未选中)' || selected.includes('节点操作')) throw new Error('点击热点未选中节点')
 
   // 本地读取：切换到第 2 张再切回，不应再请求 EVE（本地缓存秒开）
   await page.locator('.lt-tab').nth(Math.min(1, tabs.length - 1)).click()

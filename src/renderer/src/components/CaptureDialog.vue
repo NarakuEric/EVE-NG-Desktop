@@ -557,7 +557,7 @@ async function startCapture(): Promise<void> {
   const labId = workspace.snapshot?.meta.id
   if (!node || !iface || starting.value || capturing.value || !workspace.labPath) return
   if (!labId) {
-    ElMessage.error('当前实验缺少 EVE 实验 ID（lab UUID），无法定位捕获接口')
+    ElMessage.error('当前实验缺少实验 ID（lab UUID），无法定位捕获接口')
     return
   }
   resetCaptureState()
@@ -838,7 +838,7 @@ const previewLabel = computed(() => {
       <div v-if="agentError && !agentHealth" class="capx-agent-error">
         <b>未连接到 capture-agent（/api/capture-web）</b>
         <p>{{ agentError }}</p>
-        <p>请在 EVE 主机安装 capture-agent 并重启 Apache，方法见 <code>agent/install.sh</code>。</p>
+        <p>请在 EVE-NG 服务器安装 capture-agent 并重启 Apache，安装方法见 <code>agent/install.sh</code>。</p>
       </div>
 
       <div class="capx-toolbar">
@@ -880,7 +880,7 @@ const previewLabel = computed(() => {
           spellcheck="false"
           :disabled="capturing || starting"
           placeholder="BPF 过滤：icmp、tcp port 179"
-          title="开始捕获前生效（tcpdump 语法）"
+          title="开始捕获时生效，使用 tcpdump 语法"
         />
         <el-tooltip content="查看 BPF 过滤语法帮助与常用示例（点击示例可填入）" placement="top">
           <el-button
@@ -946,7 +946,7 @@ const previewLabel = computed(() => {
           · 速率 <b>{{ rateText }}</b>
         </span>
         <span v-if="pausedDisplay" class="capx-pause">已暂停显示（捕获继续）</span>
-        <span v-if="lastStats?.dropped" class="capx-pause">推送丢弃 {{ lastStats.dropped }} 包</span>
+        <span v-if="lastStats?.dropped" class="capx-pause">服务端丢弃 {{ lastStats.dropped }} 包</span>
         <span v-if="errorText" class="capx-error">{{ errorText }}</span>
         <el-button
           size="small"
@@ -997,10 +997,10 @@ const previewLabel = computed(() => {
           <div v-if="!filteredPackets.length" class="capx-table-empty">
             {{
               packets.length
-                ? '没有匹配当前过滤条件的报文'
+                ? '没有符合当前过滤条件的报文'
                 : capturing
-                  ? '正在等待报文…（在节点控制台里 ping / 触发协议流量即可看到）'
-                  : '开始捕获后，这里会实时显示捕获到的报文'
+                  ? '正在等待报文…（请在节点控制台 ping 或触发协议流量）'
+                  : '开始捕获后，这里会实时显示报文'
             }}
           </div>
           <div v-else class="capx-spacer" :style="{ height: `${filteredPackets.length * ROW_H}px` }">
@@ -1040,7 +1040,7 @@ const previewLabel = computed(() => {
 
     <template #footer>
       <div class="capx-foot">
-        <span class="capx-foot-note">capture-agent 实时报文捕获 · 支持重放与追踪流</span>
+        <span class="capx-foot-note">由 capture-agent 实时捕获 · 支持重放与追踪流</span>
       </div>
     </template>
   </el-dialog>
@@ -1060,7 +1060,7 @@ const previewLabel = computed(() => {
         <span class="mono ellipsis">{{ selectedPacket.len }} 字节</span>
         <div class="rpl-info">{{ selectedPacket.parsed.src }} → {{ selectedPacket.parsed.dst }} · {{ selectedPacket.parsed.info }}</div>
       </div>
-      <label class="rpl-label">重放到接口（原报文将原样从该接口注入）</label>
+      <label class="rpl-label">重放到接口（报文将原样从该接口注入）</label>
       <el-select v-model="replayTargetKey" style="width: 100%" placeholder="选择运行中节点的接口">
         <el-option
           v-for="it in labIfaces"
@@ -1070,7 +1070,7 @@ const previewLabel = computed(() => {
         />
       </el-select>
       <p class="rpl-hint">
-        原样注入所选接口；跨节点重放请选择接收方接口。
+        将原样注入所选接口；跨节点重放时请选择接收方接口。
         <template v-if="replayTarget"> 将注入 <code>{{ replayTarget.nodeName }} · {{ replayTarget.ifaceName }}</code>。</template>
       </p>
     </div>

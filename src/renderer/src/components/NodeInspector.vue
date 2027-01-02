@@ -78,8 +78,8 @@ async function runNode(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        `将停止并擦除节点「${current.name}」的运行配置与数据，不可撤销；实验启动配置不受影响。`,
-        '擦除节点配置（Wipe）',
+        `将停止并擦除节点「${current.name}」的运行配置与数据，不可撤销；已保存的启动配置不受影响。`,
+        '擦除节点配置',
         { confirmButtonText: '擦除配置', cancelButtonText: '取消', type: 'warning' }
       )
     } catch {
@@ -104,7 +104,7 @@ function openCapture(): void {
   const current = node.value
   if (!current) return
   if (current.status !== 2) {
-    ElMessage.info('节点尚未运行，启动后再捕获')
+    ElMessage.info('节点尚未运行，请先启动再捕获')
     return
   }
   ui.openCapture(current.id, current.name)
@@ -115,12 +115,12 @@ async function openConsole(): Promise<void> {
   const current = node.value
   if (!current) return
   if (current.status !== 2) {
-    ElMessage.info('节点尚未运行，启动后再打开控制台')
+    ElMessage.info('节点尚未运行，请先启动再打开控制台')
     return
   }
   if (!consoleSupported.value) {
     ElMessage.warning(
-      `暂不支持 ${String(current.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
+      `当前不支持 ${String(current.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
     )
     return
   }
@@ -218,7 +218,7 @@ async function openConsole(): Promise<void> {
           :icon="Delete"
           :loading="nodeBusy(node.id, 'wipe')"
           :disabled="anyBusy && !nodeBusy(node.id, 'wipe')"
-          title="擦除节点已保存的配置（EVE Wipe），下次启动按启动配置重新加载"
+          title="擦除节点已保存的运行配置；下次启动按启动配置重新加载"
           @click="runNode('wipe')"
         >
           擦除配置
@@ -268,8 +268,8 @@ async function openConsole(): Promise<void> {
             <path d="M5 3.5 18.5 11l-6 1.6L9.7 18 5 3.5Z" stroke-linejoin="round" />
           </svg>
         </span>
-        <h3>节点检查器</h3>
-        <p>点击画布中的节点查看详情，或双击已运行的节点直接打开控制台。</p>
+        <h3>节点操作</h3>
+        <p>单击画布中的节点查看详情与操作，双击运行中的节点直接打开控制台。</p>
       </div>
 
       <section class="info-block lab-stats">

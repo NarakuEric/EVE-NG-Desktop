@@ -69,7 +69,7 @@ async function refreshStatus(): Promise<void> {
 
 async function logout(): Promise<void> {
   try {
-    await ElMessageBox.confirm('断开与 EVE-NG 服务器的连接并返回登录页？', '断开连接', {
+    await ElMessageBox.confirm('确定断开与 EVE-NG 服务器的连接并返回登录页？', '断开连接', {
       confirmButtonText: '断开',
       cancelButtonText: '取消',
       type: 'warning'

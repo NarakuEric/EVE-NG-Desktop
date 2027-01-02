@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Link, Refresh, TopRight } from '@element-plus/icons-vue'
+import BrandMark from './BrandMark.vue'
 import { useUpdateStore } from '@/stores/update'
 import type { AuthorInfo, BuildMeta } from '@shared/types'
 
@@ -13,7 +14,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.4.10', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.11', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',
@@ -62,13 +63,7 @@ function goUpdate(): void {
     <template #header>
       <div class="about-head">
         <span class="about-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
-            <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" />
-            <circle cx="16" cy="10.5" r="2.4" fill="currentColor" />
-            <circle cx="10.2" cy="21" r="2.4" fill="currentColor" />
-            <circle cx="21.8" cy="21" r="2.4" fill="currentColor" />
-            <path d="M16 12.9 10.6 18.8M16 12.9l5.4 5.9M12.6 21h6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
+          <BrandMark :size="34" />
         </span>
         <div class="about-title">
           <b>关于 EVE-NG Desktop</b>
@@ -84,9 +79,9 @@ function goUpdate(): void {
           <span class="ver-chip">v{{ build.version }}</span>
         </div>
         <p>
-          连上 EVE-NG 服务器后，就能在这里浏览实验、查看与调整拓扑、启停节点、打开多标签控制台，并支持按节点多窗口报文捕获。
+          连接 EVE-NG 服务器后，可以浏览实验、查看并调整拓扑、启停节点、打开多标签控制台，并按节点同时进行报文捕获。
         </p>
-        <p class="hero-sub">非 EVE-NG 官方产品；新建实验、放置节点与连线仍在 EVE 网页端完成。</p>
+        <p class="hero-sub">非 EVE-NG 官方产品；新建实验、添加节点与连线请在 EVE-NG 网页端完成。</p>
       </div>
 
       <section class="about-card">
@@ -128,23 +123,24 @@ function goUpdate(): void {
       </section>
 
       <div class="about-statement">
-        免费开源，仅限非商业使用；转载或二次分发请保留署名，并以相同许可共享。
+        免费开源，仅限非商业使用；转载请注明署名，二次分发须采用相同许可。
       </div>
 
       <section class="about-card">
         <div class="about-card-title">致谢与借鉴</div>
         <p class="about-note">
           <el-button class="inline-btn" text type="primary" @click="open(labExamUrl)">EVE-NG Lab Exam</el-button>
-          与本项目都由 Caigou / NarakuEric（CC BY-NC-SA 4.0）开发，会话续期、控制台代理与更新中心直接沿用了 Lab Exam 的实现和实测结论。
+          与本项目均由 Caigou（NarakuEric）开发，许可为 CC BY-NC-SA 4.0；本项目的会话续期、控制台代理与更新中心沿用了 Lab Exam 的实现与实测结论。
         </p>
         <p class="about-note">
           无线仿真、报文捕获与线缆交互参考了 wamoyu 的
-          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>。
+          <el-button class="inline-btn" text type="primary" @click="open(assistantUrl)">EVE-NG Pro助手</el-button>
+          。
         </p>
         <p class="about-note">
           拓扑渲染使用随包内置的 UNL-topology 内核与 jsPlumb。
-          <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">Emulatedlab 论坛</el-button>、EVE-NG Pro 中国区代理与
-          UNL-topology 的作者均为 hbugs001，感谢其在测试环境和 API 验证中的帮助；
+          <el-button class="inline-btn" text type="primary" @click="open(forumUrl)">Emulatedlab 论坛</el-button>、EVE-NG Pro 中国区代理以及
+          UNL-topology 的作者均为 hbugs001，感谢他在测试环境与 API 验证中提供的帮助。
           其他第三方组件许可见安装目录下的
           <span class="mono">THIRD-PARTY-NOTICES.md</span>、<span class="mono">NOTICE</span> 与
           <span class="mono">LICENSE</span>。
@@ -177,10 +173,6 @@ function goUpdate(): void {
   height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  color: var(--primary);
-  background: var(--primary-soft);
-  border: 1px solid var(--primary-border);
 }
 
 .about-title {

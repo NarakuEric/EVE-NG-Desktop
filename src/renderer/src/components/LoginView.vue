@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Close, Link, Lock, User } from '@element-plus/icons-vue'
+import BrandMark from './BrandMark.vue'
 import { useSessionStore } from '@/stores/session'
 import { useUpdateStore } from '@/stores/update'
 import { friendlyAuthMessage } from '@shared/auth-message'
@@ -89,13 +90,7 @@ async function submit(): Promise<void> {
     <section class="hero">
       <div class="brand">
         <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
-            <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" />
-            <circle cx="16" cy="10.5" r="2.4" fill="currentColor" />
-            <circle cx="10.2" cy="21" r="2.4" fill="currentColor" />
-            <circle cx="21.8" cy="21" r="2.4" fill="currentColor" />
-            <path d="M16 12.9 10.6 18.8M16 12.9l5.4 5.9M12.6 21h6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
+          <BrandMark :size="40" />
         </span>
         <div class="brand-text">
           <b>EVE-NG Desktop</b>
@@ -104,10 +99,9 @@ async function submit(): Promise<void> {
       </div>
 
       <div class="hero-copy">
-        <p class="kicker">EVE-NG DESKTOP</p>
-        <h1>把 EVE-NG 实验<br />装进一张安静的工作台。</h1>
+        <h1>在桌面管理你的<br />EVE-NG 实验</h1>
         <p class="sub">
-          基于 EVE-NG 官方 API 的桌面工作台：浏览实验库、查看拓扑、启停节点、内嵌控制台，一处完成。
+          连接 EVE-NG 服务器后，可浏览实验目录、查看拓扑、启停节点，并在应用内使用多标签控制台、报文捕获与流量可视化。
         </p>
       </div>
 
@@ -147,7 +141,7 @@ async function submit(): Promise<void> {
           </span>
           <div>
             <b>拓扑画布</b>
-            <p>原样呈现节点与链路，可拖动写回</p>
+            <p>原样呈现节点与链路；拖动节点或网络会写回 EVE 位置，不改变拓扑结构</p>
           </div>
         </li>
         <li>
@@ -158,20 +152,20 @@ async function submit(): Promise<void> {
             </svg>
           </span>
           <div>
-            <b>节点控制台</b>
-            <p>多标签终端内嵌在应用内，双击节点即可打开</p>
+            <b>多标签控制台</b>
+            <p>支持 Direct（Telnet）与 HTML5 控制台，双击运行中的节点即可打开</p>
           </div>
         </li>
         <li>
           <span class="f-ico">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
-              <circle cx="19" cy="18" r="2" />
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <path d="M7 10h5M7 14h3M15 9l3 3-3 3" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </span>
           <div>
-            <b>位置可写回</b>
-            <p>拖动节点或网络会写回 EVE 位置；不新建、删除节点与连线</p>
+            <b>报文捕获</b>
+            <p>按节点同时打开多个捕获窗口，支持 BPF 过滤、协议解析、重放与追踪流</p>
           </div>
         </li>
       </ul>
@@ -182,7 +176,7 @@ async function submit(): Promise<void> {
       <div class="form-card">
         <h2>连接服务器</h2>
         <p class="hint">
-          使用 EVE-NG 账号登录。同一账号只允许一处在线，连接会使其他终端的会话失效。
+          使用 EVE-NG 账号登录。同一账号只允许一个在线会话，连接后其他终端会被强制下线。
         </p>
 
         <div v-if="session.authNotice" class="notice">
@@ -199,7 +193,7 @@ async function submit(): Promise<void> {
               allow-create
               default-first-option
               :reserve-keyword="false"
-              placeholder="选择已保存的服务器，或输入新地址"
+              placeholder="选择已保存的服务器，或输入新地址后回车"
               spellcheck="false"
               autocomplete="off"
               @change="applyServer"
@@ -220,7 +214,7 @@ async function submit(): Promise<void> {
                 </div>
               </el-option>
             </el-select>
-            <p class="mode-hint">每台服务器会分别记住自己的用户名、密码与控制台模式</p>
+            <p class="mode-hint">切换服务器时，会自动带出对应的用户名、密码和控制台模式</p>
           </el-form-item>
           <el-form-item label="用户名">
             <el-input
@@ -243,7 +237,7 @@ async function submit(): Promise<void> {
             />
           </el-form-item>
 
-          <el-form-item label="控制台模式（Console Mode）">
+          <el-form-item label="控制台模式">
             <el-select v-model="form.consoleMode" class="mode-select" size="large" style="width: 100%">
               <el-option label="Direct Console" value="direct" />
               <el-option label="HTML5 Console" value="h5-only" />
@@ -251,15 +245,15 @@ async function submit(): Promise<void> {
             <p class="mode-hint">
               {{
                 form.consoleMode === 'h5-only'
-                  ? 'HTML5 Console：通过 EVE 控制台票据（H5 通道）访问节点，适用于只开放网页控制台的服务器'
-                  : 'Direct Console：直连节点 Telnet 端口，适用于自托管 EVE-NG 服务器'
+                  ? 'HTML5 Console：通过 EVE 的网页控制台访问节点，适用于仅开放网页控制台的服务器'
+                  : 'Direct Console：直接连接节点的 Telnet 端口，适用于可直连的自托管 EVE-NG 服务器'
               }}
             </p>
           </el-form-item>
 
           <div class="row">
             <el-checkbox v-model="form.remember">记住密码</el-checkbox>
-            <span class="enc-tip">凭据经系统安全存储加密，仅保存在本机</span>
+            <span class="enc-tip">使用系统安全存储加密，仅保存在本机</span>
           </div>
 
           <div v-if="error" class="notice">
@@ -330,10 +324,6 @@ async function submit(): Promise<void> {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 13px;
-  color: #5eead4;
-  background: rgba(94, 234, 212, 0.1);
-  border: 1px solid rgba(94, 234, 212, 0.25);
 }
 
 .brand-text {
@@ -361,13 +351,6 @@ async function submit(): Promise<void> {
   max-width: 560px;
 }
 
-.kicker {
-  font-size: 11px;
-  letter-spacing: 2.6px;
-  color: #5eead4;
-  margin-bottom: 18px;
-  font-weight: 600;
-}
 
 h1 {
   font-size: clamp(30px, 3.3vw, 44px);

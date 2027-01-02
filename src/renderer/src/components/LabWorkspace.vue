@@ -28,12 +28,12 @@ const filename = computed(() => {
 })
 
 const summary = computed(() => {
-  if (!workspace.totalNodes) return { text: '空实验', tone: 'idle' }
+  if (!workspace.totalNodes) return { text: '无节点', tone: 'idle' }
   if (workspace.startingNodes > 0) {
     return { text: `启动中 ${workspace.startingNodes} · 运行 ${workspace.runningNodes}`, tone: 'starting' }
   }
   if (workspace.runningNodes === workspace.totalNodes) return { text: '全部运行中', tone: 'running' }
-  if (workspace.runningNodes === 0) return { text: '全部已停止', tone: 'idle' }
+  if (workspace.runningNodes === 0) return { text: '全部未运行', tone: 'idle' }
   return { text: `运行中 ${workspace.runningNodes} / ${workspace.totalNodes}`, tone: 'running' }
 })
 
@@ -132,8 +132,8 @@ async function runAll(action: NodeAction): Promise<void> {
   if (action === 'wipe') {
     try {
       await ElMessageBox.confirm(
-        '将停止并擦除所有节点的运行配置与数据，不可撤销；实验启动配置不受影响。',
-        '擦除全部节点配置（Wipe）',
+        '将停止全部节点并擦除运行配置与数据，操作不可撤销；已保存的启动配置不受影响。',
+        '擦除全部节点配置',
         { confirmButtonText: '擦除全部', cancelButtonText: '取消', type: 'warning' }
       )
     } catch {
@@ -250,7 +250,7 @@ function onMore(command: string | number | object): void {
               <el-dropdown-item command="filters">流量过滤规则</el-dropdown-item>
               <el-dropdown-item command="configs">管理启动配置</el-dropdown-item>
               <el-dropdown-item command="export" :icon="Download" divided>导出全部配置</el-dropdown-item>
-              <el-dropdown-item command="wipe" :icon="Delete">擦除全部节点配置（Wipe）</el-dropdown-item>
+              <el-dropdown-item command="wipe" :icon="Delete">擦除全部节点配置</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>

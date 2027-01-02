@@ -8,10 +8,10 @@ export type TrafficPhase = 'request' | 'reply'
 export type TrafficFlowStyle = 'meteor' | 'packet' | 'arrow' | 'dash'
 
 export const TRAFFIC_FLOW_STYLES: { id: TrafficFlowStyle; label: string; hint: string }[] = [
-  { id: 'meteor', label: '流星', hint: '亮头拖尾的彗星沿链路飞行，方向最醒目' },
-  { id: 'packet', label: '数据包', hint: 'Packet Tracer 风格：小信封报文沿链路传递' },
+  { id: 'meteor', label: '流星', hint: '亮头拖尾的流光沿链路移动，方向最醒目' },
+  { id: 'packet', label: '数据包', hint: '小信封报文沿链路移动，类似 Packet Tracer' },
   { id: 'arrow', label: '箭头', hint: '连续箭头沿链路推进，指向清晰' },
-  { id: 'dash', label: '虚线', hint: '经典虚线流光，沿链路流动' }
+  { id: 'dash', label: '虚线', hint: '虚线沿链路流动，较为柔和' }
 ]
 
 export function normalizeTrafficFlowStyle(value: unknown): TrafficFlowStyle {

@@ -147,7 +147,7 @@ function openManual(): void {
         <el-button link type="primary" :icon="Link" @click="openManual" title="https://www.emulatedlab.com/bpf/">
           打开 BPF 语法在线手册
         </el-button>
-        <el-button type="primary" @click="visible = false">知道了</el-button>
+        <el-button type="primary" @click="visible = false">关闭</el-button>
       </div>
     </template>
   </el-dialog>

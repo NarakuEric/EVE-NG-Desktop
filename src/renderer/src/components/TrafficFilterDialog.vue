@@ -244,7 +244,7 @@ watch(visible, (open) => {
         </div>
       </div>
       <p class="flt-hint">
-        去程（发包）使用规则颜色；回程（回包）默认自动取对比色，也可自行指定。开启报文捕获时，流光随真实报文逐包刷新：报文持续发送就一直亮，报文停止后约 1 秒内熄灭，不受时长限制。未开启报文捕获时由 EVE 流量洞察驱动，按「高亮时长」（过滤规则 timeout）保持并自动续期。未配置已启用规则时不会显示任何流光。
+        去程（发包）使用规则颜色，回程（回包）默认使用对比色，也可自行指定。开启报文捕获时，流光按真实报文逐包刷新：报文持续发送就一直亮，停止后约 1 秒内熄灭，不受时长限制。未开启报文捕获时由 EVE 流量洞察驱动，按「高亮时长」（EVE 过滤规则 timeout）保持并自动续期。未配置并启用规则时不会显示流光。
       </p>
 
       <div class="flt-list-head">
@@ -256,7 +256,7 @@ watch(visible, (open) => {
       </div>
 
       <div v-if="loading" class="flt-empty">正在读取…</div>
-      <div v-else-if="!filters.length" class="flt-empty">还没有过滤规则；添加并激活后，无需打开报文捕获也能在线缆上看到流光。</div>
+      <div v-else-if="!filters.length" class="flt-empty">还没有过滤规则。添加并激活后，即使不开报文捕获，也能在线缆上看到流量流光。</div>
       <div v-else class="flt-list">
         <div v-for="item in filters" :key="item.uuid" class="flt-row">
           <span class="flt-dots" title="去程 / 回程颜色">

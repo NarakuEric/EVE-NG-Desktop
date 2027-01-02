@@ -45,7 +45,7 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
     <div class="appearance-panel">
       <div class="ap-head">
         <b>外观与字体</b>
-        <span>设置会立即生效并保存在本机 · 控制台模式请在登录页选择</span>
+        <span>修改后立即生效并保存在本机 · 控制台模式请在登录时选择</span>
       </div>
 
       <section class="ap-section">
@@ -85,7 +85,7 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
             {{ style.label }}
           </el-button>
         </div>
-        <span class="ap-tip">{{ flowStyleHint }} · 去程用规则色，回程用规则的回程色（默认自动取对比色）</span>
+        <span class="ap-tip">{{ flowStyleHint }} · 去程用规则色，回程用回程色（未自定义时取对比色）</span>
       </section>
 
       <section class="ap-section">

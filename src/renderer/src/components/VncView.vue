@@ -51,7 +51,7 @@ function connect(): void {
     })
     rfb.addEventListener('credentialsrequired', async () => {
       try {
-        const password = await ElMessageBox.prompt('输入设备 VNC 连接密码', 'VNC 密码', {
+        const password = await ElMessageBox.prompt('请输入 VNC 连接密码', 'VNC 密码', {
           confirmButtonText: '连接',
           cancelButtonText: '取消',
           inputType: 'password',

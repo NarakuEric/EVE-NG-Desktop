@@ -7,7 +7,7 @@ export function friendlyAuthMessage(message: string): string {
     return '登录已超时（EVE-NG 90001），请重新登录'
   }
   if (/90014|invalid username\/password/i.test(raw)) {
-    return '用户名或密码错误（EVE-NG 90014）；若密码无误，可能该账号已在其他终端登录'
+    return '用户名或密码错误（EVE-NG 90014）。若密码确认无误，也可能是该账号已在其他终端登录。'
   }
   return raw
 }

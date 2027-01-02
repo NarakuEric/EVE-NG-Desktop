@@ -154,7 +154,7 @@ async function onHotspot(area: PictureArea): Promise<void> {
   }
   if (node.console !== 'telnet') {
     ElMessage.warning(
-      `${node.name} 使用 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
+      `${node.name} 不支持 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`
     )
     return
   }
@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
 
         <div v-if="imageUrl && !importingEve" class="lt-hint">
           <template v-if="areas.length">
-            滚轮缩放 · 拖动空白处平移 · 点击图中节点热点打开控制台（未运行节点会先在右侧选中）
+            滚轮缩放 · 拖动空白处平移 · 点击节点热点打开控制台（未运行节点会先在右侧选中）
           </template>
           <template v-else>
             滚轮缩放 · 拖动空白处平移 · 图片取自本机导入（可切换多张）

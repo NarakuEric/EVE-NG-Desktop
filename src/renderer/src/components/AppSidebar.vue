@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, Fold, Folder, Monitor, Refresh, Search } from '@element-plus/icons-vue'
+import BrandMark from './BrandMark.vue'
 import { parentPath, useWorkspaceStore } from '@/stores/workspace'
 import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
@@ -66,13 +67,7 @@ function refresh(): void {
     <div class="sb-inner">
       <div class="sb-brand">
         <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
-            <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" />
-            <circle cx="16" cy="10.5" r="2.4" fill="currentColor" />
-            <circle cx="10.2" cy="21" r="2.4" fill="currentColor" />
-            <circle cx="21.8" cy="21" r="2.4" fill="currentColor" />
-            <path d="M16 12.9 10.6 18.8M16 12.9l5.4 5.9M12.6 21h6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
+          <BrandMark :size="34" />
         </span>
         <div class="brand-text">
           <b>EVE-NG Desktop</b>
@@ -145,7 +140,7 @@ function refresh(): void {
         <template v-else>
           <div v-if="!filteredFolders.length && !filteredLabs.length" class="sb-state empty">
             <p>{{ keyword ? '没有匹配的结果' : '此目录暂无内容' }}</p>
-            <small v-if="!keyword">实验可在 EVE 网页端创建后刷新</small>
+            <small v-if="!keyword">实验可在 EVE-NG 网页端创建后刷新</small>
           </div>
           <template v-if="filteredFolders.length">
             <div class="group-label">文件夹 · {{ filteredFolders.length }}</div>
@@ -179,7 +174,7 @@ function refresh(): void {
       </div>
 
       <div class="sb-foot">
-        <span>实验与节点在 EVE 网页端创建</span>
+        <span>实验与节点请在 EVE-NG 网页端创建</span>
         <span class="ver">v{{ version }}</span>
       </div>
     </div>
@@ -254,10 +249,6 @@ function refresh(): void {
     place-items: center;
     width: 38px;
     height: 38px;
-    border-radius: 11px;
-    color: var(--side-mark-color);
-    background: var(--side-mark-bg);
-    border: 1px solid var(--side-mark-border);
   }
 
   .brand-text {

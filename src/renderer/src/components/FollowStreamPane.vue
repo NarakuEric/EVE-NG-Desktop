@@ -178,7 +178,7 @@ function copyStream(): void {
     dump(`B → A (${s.server.ip}:${s.server.port} → ${s.client.ip}:${s.client.port})`, s.b2a)
   void navigator.clipboard
     .writeText(text)
-    .then(() => ElMessage.success('已复制流内容（文本）'))
+    .then(() => ElMessage.success('已复制流内容'))
     .catch(() => ElMessage.error('复制失败'))
 }
 

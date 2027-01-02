@@ -28,7 +28,7 @@ const flowLegend = computed(() => traffic.legend)
 /** 流量开关：未配置过滤规则时提示先配置规则 */
 function toggleTraffic(): void {
   if (!traffic.enabled && !traffic.hasRules) {
-    ElMessage.info('请先在「更多 → 流量过滤规则」中配置并激活规则，线缆才会显示对应协议的流量流光')
+    ElMessage.info('请先在「更多 → 流量过滤规则」中配置并启用规则，线缆才会显示流量流光')
   }
   void traffic.toggle()
 }
@@ -274,12 +274,12 @@ async function openConsole(nodeId: number): Promise<void> {
   const node = nodes.value.find((item) => item.id === nodeId)
   if (!node) return
   if (node.status !== 2) {
-    ElMessage.info(`${node.name} 尚未运行，启动后再打开控制台`)
+    ElMessage.info(`${node.name} 尚未运行，请先启动再打开控制台`)
     return
   }
   const kind = consoleConnectKindOf(node.console, node.url)
   if (kind !== 'telnet' && kind !== 'vnc' && kind !== 'rdp') {
-    ElMessage.warning(`${node.name} 使用 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`)
+    ElMessage.warning(`${node.name} 不支持 ${String(node.console || '').toUpperCase()} 控制台，请使用外部客户端连接`)
     return
   }
   try {
@@ -425,7 +425,7 @@ defineExpose({ fit })
         </svg>
       </span>
       <h3>该实验还没有节点</h3>
-      <p>请在 EVE-NG 网页端为这个实验添加节点与连线，完成后点击上方的「刷新」。</p>
+      <p>请在 EVE-NG 网页端为这个实验添加节点与连线，完成后点击「刷新」。</p>
     </div>
 
     <div v-if="hasNodes && loading && layout.mode !== 'pictures'" class="canvas-mask">
@@ -494,7 +494,7 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量方向：需先在「更多 → 流量过滤规则」配置并启用规则；开启报文捕获时按真实报文逐包判定（报文持续就一直亮、停止即熄灭），仅 EVE 流量洞察时按规则高亮时长保持。去程（发包）用规则色，回程（回包）用规则的回程色（默认自动对比色）；动画样式在「外观与字体」中切换"
+        title="线缆流量：先在「更多 → 流量过滤规则」配置并启用规则；开启报文捕获时按真实报文逐包判定（报文持续则常亮、停止即熄灭），否则按规则的高亮时长保持。去程用规则色、回程用回程色；动画样式在「外观与字体」中切换"
         @click="toggleTraffic"
       >
         流量

@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.4.10', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.11', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -46,7 +46,7 @@ const channelText = computed(() => {
   const c = channel.value
   if (!c) return '未检查'
   if (c.state === 'ok') return `发现新版本 v${c.version || '?'}`
-  if (c.state === 'same') return `版本 v${c.version || '?'}，不高于当前版本`
+  if (c.state === 'same') return `已是最新版本 v${c.version || '?'}`
   if (c.state === 'error') return `不可用：${c.error || '检查失败'}`
   return c.error || '未配置'
 })
@@ -66,9 +66,9 @@ const sourceText = computed(() => {
 const installHint = computed(() => {
   if (update.installing || update.checking) return '正在处理，请稍候…'
   if (!update.result?.available) return '当前没有可安装的新版本'
-  if (!update.result.signatureVerified) return '更新清单未通过官方签名验证，为防冒名分发只允许手动下载'
-  if (!manifest.value?.sha512) return '官方 Release 缺少 SHA512 清单，为安全起见只允许手动下载'
-  return '下载并校验官方安装包后自动升级，本地连接配置、外观设置与逻辑拓扑缓存不会丢失'
+  if (!update.result.signatureVerified) return '更新清单未通过官方签名验证，仅允许手动下载'
+  if (!manifest.value?.sha512) return '官方 Release 缺少 SHA512 清单，仅允许手动下载'
+  return '下载并校验官方安装包后自动升级；本地的连接配置、外观设置与逻辑拓扑缓存会保留'
 })
 
 interface NoteLine {
@@ -147,7 +147,7 @@ function openRepo(): void {
         </span>
         <div class="uc-title">
           <b>更新中心</b>
-          <span>从 GitHub Releases 检查官方 exe 安装包，并支持下载校验后静默升级</span>
+          <span>从 GitHub Releases 检查更新，下载并校验安装包后自动升级</span>
         </div>
       </div>
     </template>
@@ -219,11 +219,11 @@ function openRepo(): void {
 
         <div v-if="!update.result?.signatureVerified" class="uc-warn">
           <el-icon><WarningFilled /></el-icon>
-          <span>更新清单未通过官方 Ed25519 签名验证，为防冒名分发，应用仅提供官方页面手动下载。</span>
+          <span>更新清单未通过官方 Ed25519 签名验证，请前往官方页面手动下载。</span>
         </div>
         <div v-else-if="!manifest.sha512" class="uc-warn">
           <el-icon><WarningFilled /></el-icon>
-          <span>官方 Release 缺少 SHA512 清单，为安全起见只允许手动下载安装包。</span>
+          <span>官方 Release 缺少 SHA512 清单，请前往官方页面手动下载安装包。</span>
         </div>
 
         <div v-if="update.progress" class="uc-progress">
@@ -243,7 +243,7 @@ function openRepo(): void {
           {{ update.message }}
         </div>
         <p v-if="update.message.includes('当前网络无法下载 GitHub 安装包')" class="state-hint">
-          如果浏览器可以打开 GitHub Release 页面，请先下载 exe 安装包，再点击「选择本地安装包」按官方 SHA512 校验后升级。
+          若浏览器能打开 GitHub Release 页面，请先下载 exe 安装包，再点击「选择本地安装包」，应用会按官方 SHA512 校验后升级。
         </p>
 
       </section>
@@ -258,7 +258,7 @@ function openRepo(): void {
         </p>
       </section>
 
-      <section v-else class="uc-state idle">点「重新检查」获取当前版本信息。</section>
+      <section v-else class="uc-state idle">点击「重新检查」获取最新版本信息。</section>
     </div>
 
     <template #footer>

@@ -750,7 +750,7 @@ export class EveClient {
     if (!body || typeof body !== 'object') {
       const hint =
         status === 404
-          ? '（请确认 EVE 主机已安装 capture-agent 且 Apache 反代 /api/capture-web/ 已生效）'
+          ? '（请确认 EVE-NG 服务器已安装 capture-agent，且 Apache 已反向代理 /api/capture-web/）'
           : ''
       return {
         ok: false,
