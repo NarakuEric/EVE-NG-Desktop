@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.4.15', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.16', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )

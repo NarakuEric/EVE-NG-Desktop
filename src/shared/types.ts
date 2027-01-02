@@ -644,6 +644,7 @@ export interface EveBridge {
   window: {
     minimize: () => void
     close: () => void
+    bringToFront: () => void
   }
   updater: {
     check: () => Promise<UpdateCheckResult>

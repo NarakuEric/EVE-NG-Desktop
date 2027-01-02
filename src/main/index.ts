@@ -122,6 +122,10 @@ function ensureDetachedWindow(): BrowserWindow {
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) win.show()
   })
+  // 浮动窗口被激活时显式抬到 Z 序顶层，保证多个子窗口之间可互相覆盖
+  win.on('focus', () => {
+    if (!win.isDestroyed()) win.moveTop()
+  })
   win.webContents.on('did-finish-load', () => {
     if (detachedWindow === win && !win.isDestroyed() && !win.webContents.isDestroyed()) sendDetachedTabs()
   })
@@ -323,6 +327,10 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
       win.show()
       win.focus()
     }
+  })
+  // 浮动窗口被激活时显式抬到 Z 序顶层，保证多个子窗口之间可互相覆盖
+  win.on('focus', () => {
+    if (!win.isDestroyed()) win.moveTop()
   })
   win.webContents.on('did-finish-load', () => {
     if (captureWindows.get(key) !== entry || win.isDestroyed() || win.webContents.isDestroyed()) return
@@ -963,6 +971,13 @@ function registerIpc(): void {
   })
   ipcMain.on('window:close', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+  // 浮动窗口内任意位置被按下时主动抬到顶层，避免被其它子窗口压住
+  ipcMain.on('window:bring-to-front', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.moveTop()
   })
 }
 

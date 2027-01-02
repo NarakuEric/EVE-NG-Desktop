@@ -1,11 +1,11 @@
 {
-  "version": "1.4.15",
-  "buildId": "1.4.15+20270102-1339",
-  "builtAt": "2027-01-02T05:39:44.718Z",
-  "fileName": "EVE-NG Desktop Setup 1.4.15.exe",
-  "size": 97800215,
-  "sha512": "f7b2b6b114f163f86d57cd4f171c020bade3d8b06cba9bad68fd6b5696881b089f50caf559d32938402bcda52483bf9433df9db9aaec06958f0d9eb2e73da216",
-  "notes": "修复逐包流光在真机仍不显示、关闭主窗口时主进程偶发崩溃，以及升级安装时旧文件被占用导致安装失败的问题。\n\n- 主进程所有向主窗口发送消息的调用统一经 `sendToMainWindow`，同时检查 `isDestroyed()` 与 `webContents.isDestroyed()`；主窗口 `closed` 时先将引用置空再关闭子窗口，避免子窗口的 `closed` 回调向已销毁的主窗口发消息抛出 `Object has been destroyed`。\n- NSIS 安装器在开始安装前结束仍在运行的旧版进程，避免旧 exe 占用安装目录导致「Failed to uninstall old application files」。\n- **修复 v1.4.14 逐包流光仍不显示**：`TopologyCanvas.vue` 将 Pinia 响应式 Proxy 数组 `traffic.pulses` 直接通过 `postMessage` 发给画布 iframe，触发 `DataCloneError: [object Array] could not be cloned`，内核一条脉冲都收不到；发送前改为展开成普通对象数组。真机直接 `ping 12.1.1.2`（默认 5 个 ICMP）已确认流星逐个飞过并淡出。",
+  "version": "1.4.16",
+  "buildId": "1.4.16+20270102-1354",
+  "builtAt": "2027-01-02T05:54:37.024Z",
+  "fileName": "EVE-NG Desktop Setup 1.4.16.exe",
+  "size": 97801364,
+  "sha512": "8b1164ac216804ec977f03a39a496361bbe0dc8173f00da4134314101225891f2883b634c2b7719ae73fd46d7a1e60357b796b4db9d834638dc5d5ba5fc73475",
+  "notes": "修复多个浮动窗口之间无法按点击互相置顶覆盖的问题。\n\n- 独立控制台窗口与报文捕获窗口在收到系统 `focus` 时显式调用 `moveTop()`；窗口内任意位置按下鼠标时，经 `window:bring-to-front` IPC 立即把所属窗口抬到 Z 序顶层。\n- 交替点击两个浮动窗口时层级正确切换；点击主窗口画布时所有子窗口仍保持在最上层，只有点击「－」才收进胶囊。",
   "keyId": "narakueric-2027-01",
-  "signature": "JUXl0EOvsaBhpoVh19FomDVb/H6Jpu+YsyNUIlm0BKhBJhG1CFpfWmJMmtGLyb3n2hLUydSOkbr/TCp0emTlAQ=="
+  "signature": "Q97WyUxc9zZAiOscAXSuTC4NlHHd2t34z0O7keKWIwa9y6Isf6/K/BNsPaL+e+YUrUTYJVDln0UFhAY5vYQaAA=="
 }

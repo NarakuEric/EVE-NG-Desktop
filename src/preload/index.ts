@@ -154,7 +154,8 @@ const api: EveBridge = {
   },
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),
-    close: () => ipcRenderer.send('window:close')
+    close: () => ipcRenderer.send('window:close'),
+    bringToFront: () => ipcRenderer.send('window:bring-to-front')
   },
   updater: {
     check: () => ipcRenderer.invoke('updater:check') as Promise<UpdateCheckResult>,

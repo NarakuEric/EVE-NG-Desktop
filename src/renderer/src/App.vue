@@ -46,6 +46,11 @@ function onMainDocPointerDown(event: MouseEvent): void {
   ui.closeNodeCard()
 }
 
+/** 独立控制台 / 报文捕获窗口：按下任意位置即请求主进程抬到 Z 序顶层 */
+function onFloatingWindowMouseDown(): void {
+  window.eve.window.bringToFront()
+}
+
 onMounted(() => {
   offTrafficEnabled = window.eve.traffic.onEnabled((enabled) => {
     const traffic = useTrafficStore()
@@ -55,6 +60,7 @@ onMounted(() => {
     }
   })
   if (isConsoleWindow || isCaptureWindow) {
+    window.addEventListener('mousedown', onFloatingWindowMouseDown, true)
     if (isCaptureWindow) {
       offWorkspaceSync = window.eve.onWorkspaceSync(applySharedWorkspace)
       void window.eve.workspaceShared().then(applySharedWorkspace)
@@ -92,6 +98,7 @@ onBeforeUnmount(() => {
   offWorkspaceSync?.()
   offCaptureFlow?.()
   offTrafficEnabled?.()
+  window.removeEventListener('mousedown', onFloatingWindowMouseDown, true)
   document.removeEventListener('mousedown', onMainDocPointerDown)
 })
 
