@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { ConsoleMode, EveStatusData, EveUser, LoginPayload, ProfileRecord } from '@shared/types'
+import type { ConsoleMode, EveStatusData, EveUser, LoginPayload, ProfileRecord, SavedServer } from '@shared/types'
 import { friendlyAuthMessage } from '@shared/auth-message'
 
 interface SessionState {
@@ -8,6 +8,8 @@ interface SessionState {
   user: EveUser | null
   status: EveStatusData
   profile: ProfileRecord
+  /** 已保存的服务器列表（每台服务器各自保存用户名、加密密码与控制台模式） */
+  servers: SavedServer[]
   authNotice: string
   loginBusy: boolean
 }
@@ -19,6 +21,7 @@ export const useSessionStore = defineStore('session', {
     user: null,
     status: {},
     profile: { url: '', username: '', password: '', remember: true, consoleMode: 'direct' },
+    servers: [],
     authNotice: '',
     loginBusy: false
   }),
@@ -38,6 +41,11 @@ export const useSessionStore = defineStore('session', {
         }
       } catch {
         /* 没有历史配置时按首次使用处理 */
+      }
+      try {
+        this.servers = await window.eve.auth.servers()
+      } catch {
+        this.servers = []
       }
       this.ready = true
     },
@@ -62,8 +70,22 @@ export const useSessionStore = defineStore('session', {
           remember: payload.remember,
           consoleMode: payload.consoleMode === 'h5-only' ? 'h5-only' : 'direct'
         }
+        try {
+          // 登录成功后主进程已写入该服务器记录，这里同步最新列表供下拉框使用
+          this.servers = await window.eve.auth.servers()
+        } catch {
+          /* 列表刷新失败不影响当前会话 */
+        }
       } finally {
         this.loginBusy = false
+      }
+    },
+
+    async removeServer(url: string): Promise<void> {
+      try {
+        this.servers = await window.eve.auth.removeServer(url)
+      } catch {
+        /* 忽略移除失败 */
       }
     },
 

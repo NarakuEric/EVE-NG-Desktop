@@ -14,6 +14,7 @@ import { consoleConnectKindOf } from '@shared/console'
 import { useSessionStore } from '@/stores/session'
 import { useTrafficStore } from '@/stores/traffic'
 import { buildWirelessOverlay } from '@shared/wireless'
+import { replyColorOf } from '@shared/traffic-map'
 import LogicalTopologyView from './LogicalTopologyView.vue'
 
 const workspace = useWorkspaceStore()
@@ -23,6 +24,11 @@ const ui = useUiStore()
 const appearance = useAppearanceStore()
 const session = useSessionStore()
 const traffic = useTrafficStore()
+/** 图例示意色：去程用默认规则色，回程用同一规则色旋转后的对比色 */
+const flowLegend = {
+  request: '#38bdf8',
+  reply: replyColorOf('#38bdf8')
+}
 
 const iframe = ref<HTMLIFrameElement | null>(null)
 const kernelReady = ref(false)
@@ -122,7 +128,7 @@ function postTheme(): void {
 }
 
 function postTraffic(): void {
-  post({ type: 'traffic', enabled: traffic.enabled, flows: traffic.flows })
+  post({ type: 'traffic', enabled: traffic.enabled, flows: traffic.flows, style: traffic.style })
 }
 
 function postWireless(): void {
@@ -475,7 +481,7 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量方向：按协议着色（ICMP 青 / TCP 绿 / UDP 紫 / ARP 橙 / DNS 蓝），由 EVE 流量洞察或报文捕获驱动"
+        title="线缆流量方向：去程（发包）用规则色，回程（回包）用对比色；动画样式（流星 / 数据包 / 箭头 / 虚线）在「外观与字体」中切换；由 EVE 流量洞察或报文捕获驱动"
         @click="traffic.toggle()"
       >
         流量
@@ -487,6 +493,15 @@ defineExpose({ fit })
       <span class="legend-item"><i class="status-dot st-2"></i>运行中</span>
       <span class="legend-item"><i class="status-dot st-1"></i>启动中</span>
       <span class="legend-item"><i class="status-dot"></i>已停止</span>
+      <template v-if="traffic.enabled">
+        <span class="legend-sep" aria-hidden="true"></span>
+        <span class="legend-item flow-item" title="去程：发出的请求报文方向（规则色）">
+          <i class="flow-dot flow-req" :style="{ background: flowLegend.request }"></i>去程（发包）
+        </span>
+        <span class="legend-item flow-item" title="回程：返回的应答报文方向（同一规则色的对比色）">
+          <i class="flow-dot flow-rep" :style="{ background: flowLegend.reply }"></i>回程（回包）
+        </span>
+      </template>
     </div>
 
     <LogicalTopologyView v-if="layout.mode === 'pictures' && snapshot" />
@@ -703,5 +718,23 @@ defineExpose({ fit })
     gap: 6px;
   }
 
+  .legend-sep {
+    width: 1px;
+    height: 12px;
+    background: var(--line-strong);
+  }
+
+  .flow-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+  }
+
+  .flow-rep {
+    border-radius: 2px;
+    transform: rotate(45deg);
+  }
 }
 </style>

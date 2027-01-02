@@ -1,8 +1,13 @@
 import { defineStore } from 'pinia'
 import {
+  annotateTrafficPhases,
+  classifyPacketPhase,
   createTrafficActivityTracker,
   mapTrafficMatches,
+  normalizeTrafficFlowStyle,
+  replyColorOf,
   type TrafficFlow,
+  type TrafficFlowStyle,
   type TrafficMatchLike
 } from '@shared/traffic-map'
 import type { ParsedPacket } from '@shared/packet-core'
@@ -10,7 +15,10 @@ import type { EveTopoLink } from '@shared/types'
 import { useWorkspaceStore } from './workspace'
 
 const STORAGE_KEY = 'eve-desktop.trafficFlow.v1'
+const STYLE_KEY = 'eve-desktop.trafficStyle.v1'
 let offMatches: (() => void) | null = null
+/** 每个命中方向首次被检测到的时间（nodeId|ifaceId → 时间戳），用于在同一链路的两路流中区分去程与回程 */
+const firstSeen = new Map<string, number>()
 let decayTimer: ReturnType<typeof setInterval> | null = null
 /** EVE 过滤规则命中追踪：计数不再增长后 TTL 到期自动移除流光 */
 const matchTracker = createTrafficActivityTracker(2500)
@@ -101,6 +109,7 @@ function peerOf(
 
 interface TrafficState {
   enabled: boolean
+  style: TrafficFlowStyle
   matches: TrafficMatchLike[]
   filterColors: Record<string, string>
   ifaceNames: Record<number, Record<string, string>>
@@ -115,9 +124,32 @@ function readEnabled(): boolean {
   }
 }
 
+function readStyle(): TrafficFlowStyle {
+  try {
+    return normalizeTrafficFlowStyle(localStorage.getItem(STYLE_KEY))
+  } catch {
+    return 'meteor'
+  }
+}
+
+/** 同步活跃命中的首次出现时间：新方向记录当前时间，消失的方向移除 */
+function trackFirstSeen(active: TrafficMatchLike[], now: number): void {
+  const keys = new Set<string>()
+  for (const match of active) {
+    if (!match.filters.length) continue
+    const key = `${match.nodeId}|${match.ifaceId}`
+    keys.add(key)
+    if (!firstSeen.has(key)) firstSeen.set(key, now)
+  }
+  for (const key of [...firstSeen.keys()]) {
+    if (!keys.has(key)) firstSeen.delete(key)
+  }
+}
+
 export const useTrafficStore = defineStore('traffic', {
   state: (): TrafficState => ({
     enabled: readEnabled(),
+    style: readStyle(),
     matches: [],
     filterColors: {},
     ifaceNames: {},
@@ -126,11 +158,23 @@ export const useTrafficStore = defineStore('traffic', {
   getters: {
     flows(state): TrafficFlow[] {
       const workspace = useWorkspaceStore()
-      const eveFlows = mapTrafficMatches(
-        state.matches,
-        workspace.snapshot?.topology ?? [],
-        state.ifaceNames,
-        state.filterColors
+      // 将命中方向的首次出现时间换算成「节点 id|接口名」，与流向的 ingressIface 对齐
+      const seenByIface: Record<string, number> = {}
+      for (const [key, at] of firstSeen) {
+        const sep = key.indexOf('|')
+        const nodeId = Number(key.slice(0, sep))
+        const ifaceId = key.slice(sep + 1)
+        const ifaceName = state.ifaceNames[nodeId]?.[ifaceId] ?? ''
+        seenByIface[`${nodeId}|${ifaceName}`] = at
+      }
+      const eveFlows = annotateTrafficPhases(
+        mapTrafficMatches(
+          state.matches,
+          workspace.snapshot?.topology ?? [],
+          state.ifaceNames,
+          state.filterColors
+        ),
+        seenByIface
       )
       const now = Date.now()
       const live = [...captureFlows.values()]
@@ -140,7 +184,7 @@ export const useTrafficStore = defineStore('traffic', {
       const seen = new Set<string>()
       const merged: TrafficFlow[] = []
       for (const flow of [...eveFlows, ...live]) {
-        const key = [flow.ingressNodeId, flow.ingressIface, flow.egressNodeId, flow.color].join(':')
+        const key = [flow.ingressNodeId, flow.ingressIface, flow.egressNodeId, flow.color, flow.phase ?? ''].join(':')
         if (seen.has(key)) continue
         seen.add(key)
         merged.push(flow)
@@ -158,6 +202,7 @@ export const useTrafficStore = defineStore('traffic', {
       matchExpiryTimer = setTimeout(() => {
         matchExpiryTimer = null
         const active = matchTracker.active()
+        trackFirstSeen(active, Date.now())
         const sig = signatureOf(active)
         if (sig !== matchSignature) {
           matchSignature = sig
@@ -170,6 +215,7 @@ export const useTrafficStore = defineStore('traffic', {
     /** 处理 EVE /traffic-ws 推送：只有命中计数继续增长才视为「报文仍在传递」 */
     applyEveMatches(matches: TrafficMatchLike[]): void {
       const active = matchTracker.push(matches)
+      trackFirstSeen(active, Date.now())
       const sig = signatureOf(active)
       if (sig !== matchSignature) {
         matchSignature = sig
@@ -225,8 +271,11 @@ export const useTrafficStore = defineStore('traffic', {
       const egressNodeId = egress ? nodeId : peer.nodeId
       const egressIface = egress ? this.ifaceNames[nodeId]?.[String(ifaceId)] || '' : peer.iface
       const proto = parsed.appProtocol || parsed.protocol || 'TCP'
-      const color = PROTO_COLOR[proto] || PROTO_COLOR[parsed.protocol] || '#3b82f6'
-      const key = [ingressNodeId, ingressIface, egressNodeId, egressIface, proto].join(':')
+      const phase = classifyPacketPhase(parsed)
+      const baseColor = PROTO_COLOR[proto] || PROTO_COLOR[parsed.protocol] || '#3b82f6'
+      // 回包使用色相旋转后的对比色，与发出的请求区分
+      const color = phase === 'reply' ? replyColorOf(baseColor) : baseColor
+      const key = [ingressNodeId, ingressIface, egressNodeId, egressIface, proto, phase].join(':')
       captureFlows.set(key, {
         at: Date.now(),
         flow: {
@@ -236,7 +285,8 @@ export const useTrafficStore = defineStore('traffic', {
           egressIface,
           color,
           title: proto,
-          packets: 1
+          packets: 1,
+          phase
         }
       })
       if (!decayTimer) {
@@ -258,6 +308,7 @@ export const useTrafficStore = defineStore('traffic', {
       stopMatchExpiry()
       matchTracker.clear()
       matchSignature = ''
+      firstSeen.clear()
       this.matches = []
       captureFlows.clear()
       this.version += 1
@@ -296,6 +347,17 @@ export const useTrafficStore = defineStore('traffic', {
       this.ifaceNames = names
       this.version += 1
     },
+    setStyle(style: TrafficFlowStyle): void {
+      const next = normalizeTrafficFlowStyle(style)
+      if (this.style === next) return
+      this.style = next
+      try {
+        localStorage.setItem(STYLE_KEY, next)
+      } catch {
+        /* 忽略本地存储不可用 */
+      }
+      this.version += 1
+    },
     async toggle(): Promise<void> {
       this.enabled = !this.enabled
       try {
@@ -312,6 +374,7 @@ export const useTrafficStore = defineStore('traffic', {
       stopMatchExpiry()
       matchTracker.clear()
       matchSignature = ''
+      firstSeen.clear()
       if (decayTimer) clearInterval(decayTimer)
       decayTimer = null
       captureFlows.clear()

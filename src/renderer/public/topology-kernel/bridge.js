@@ -212,10 +212,23 @@
         var conn = connectors[Number(g.getAttribute('data-edge-index'))]
         if (!conn) continue
         var connPath = conn.querySelector('path')
-        var line = g.querySelector('path.tf-line')
-        if (connPath && line) {
+        var guide = g.querySelector('path.tf-guide')
+        if (connPath && guide) {
           var d = connPath.getAttribute('d')
-          if (d) line.setAttribute('d', d)
+          if (d) {
+            guide.setAttribute('d', d)
+            var trackD = buildTrackD(
+              guide,
+              g.getAttribute('data-reverse') === '1',
+              parseFloat(g.getAttribute('data-lane')) || 0
+            )
+            if (trackD) {
+              var track = g.querySelector('path.tf-track')
+              if (track) track.setAttribute('d', trackD)
+              var lanes = g.querySelectorAll('path.tf-halo, path.tf-dash')
+              for (var li = 0; li < lanes.length; li++) lanes[li].setAttribute('d', trackD)
+            }
+          }
         }
         var offX = parseFloat(conn.style.left) || 0
         var offY = parseFloat(conn.style.top) || 0
@@ -421,8 +434,168 @@
   }
 
   var SVG_NS = 'http://www.w3.org/2000/svg'
+  var XLink_NS = 'http://www.w3.org/1999/xlink'
+  var FLOW_STYLES = ['meteor', 'packet', 'arrow', 'dash']
 
-  /** 按 EVE 流量洞察命中在原生线缆上叠加带方向的流光与移动光点 */
+  function svgEl(tag) {
+    return document.createElementNS(SVG_NS, tag)
+  }
+
+  function flowColorOf(value) {
+    return /^#[0-9a-f]{3,8}$/i.test(String(value || '')) ? String(value) : '#38bdf8'
+  }
+
+  /**
+   * 把连接器路径采样为折线轨迹：
+   * - reverse：按反向行进重新排列采样点（供 animateMotion 沿轨迹正向运动即可反向流动）；
+   * - lane：沿路径法线平移的车道偏移（像素），让同一条链路上的去程 / 回程分居两侧不重叠。
+   */
+  function buildTrackD(pathEl, reverse, lane) {
+    var total = 0
+    try {
+      total = pathEl.getTotalLength()
+    } catch (err) {
+      return ''
+    }
+    if (!(total > 0)) return ''
+    var count = Math.max(8, Math.min(64, Math.round(total / 16)))
+    var raw = []
+    for (var i = 0; i <= count; i++) {
+      try {
+        var pt = pathEl.getPointAtLength((total * i) / count)
+        raw.push({ x: pt.x, y: pt.y })
+      } catch (err) {
+        return ''
+      }
+    }
+    var points = []
+    for (var k = 0; k <= count; k++) {
+      var prev = raw[Math.max(0, k - 1)]
+      var next = raw[Math.min(count, k + 1)]
+      var tx = next.x - prev.x
+      var ty = next.y - prev.y
+      var len = Math.hypot(tx, ty) || 1
+      var nx = -ty / len
+      var ny = tx / len
+      points.push({ x: raw[k].x + nx * lane, y: raw[k].y + ny * lane })
+    }
+    if (reverse) points.reverse()
+    var parts = []
+    for (var j = 0; j < points.length; j++) {
+      parts.push((j ? 'L' : 'M') + points[j].x.toFixed(2) + ' ' + points[j].y.toFixed(2))
+    }
+    return parts.join(' ')
+  }
+
+  /** 给运动元素挂上沿轨迹行进的动画：rotate=auto 让流星 / 箭头 / 信封始终对齐运动方向 */
+  function addMotion(el, trackId, dur, begin) {
+    var motion = svgEl('animateMotion')
+    motion.setAttribute('dur', dur + 's')
+    motion.setAttribute('begin', begin + 's')
+    motion.setAttribute('repeatCount', 'indefinite')
+    motion.setAttribute('rotate', 'auto')
+    motion.setAttribute('calcMode', 'linear')
+    var mpath = svgEl('mpath')
+    mpath.setAttributeNS(XLink_NS, 'xlink:href', '#' + trackId)
+    mpath.setAttribute('href', '#' + trackId)
+    motion.appendChild(mpath)
+    el.appendChild(motion)
+    return motion
+  }
+
+  /** 多层次拖尾：由内到外逐层变长、变淡，代替渐变实现流星尾迹 */
+  function addCometTail(node, color, phase) {
+    var layers =
+      phase === 'reply'
+        ? [[-30, 3.1, 0.2], [-21, 3.5, 0.4], [-11, 3.8, 0.68]]
+        : [[-46, 4.5, 0.16], [-33, 5.1, 0.32], [-19, 5.6, 0.56], [-8, 6, 0.85]]
+    for (var i = 0; i < layers.length; i++) {
+      var len = layers[i][0]
+      var halfW = layers[i][1]
+      var tail = svgEl('path')
+      tail.setAttribute(
+        'd',
+        'M 2 -' + halfW + ' Q ' + len / 2 + ' -' + (halfW * 0.72) + ' ' + len + ' 0 Q ' + len / 2 + ' ' + (halfW * 0.72) + ' 2 ' + halfW + ' Z'
+      )
+      tail.setAttribute('fill', color)
+      tail.setAttribute('opacity', String(layers[i][2]))
+      tail.setAttribute('class', 'tf-comet-tail')
+      node.appendChild(tail)
+    }
+  }
+
+  /** 流星：亮头 + 渐隐长尾；去程为实心亮头，回程为空心描边头 + 短尾 */
+  function addMeteor(g, trackId, color, phase, dur) {
+    for (var i = 0; i < 2; i++) {
+      var comet = svgEl('g')
+      comet.setAttribute('class', 'tf-flow tf-meteor tf-' + phase)
+      addCometTail(comet, color, phase)
+      var head = svgEl('circle')
+      head.setAttribute('r', phase === 'reply' ? '4.3' : '5.2')
+      head.setAttribute('class', 'tf-dot tf-comet-head tf-' + phase + '-head')
+      if (phase === 'reply') {
+        head.setAttribute('stroke', color)
+      } else {
+        head.setAttribute('fill', color)
+      }
+      comet.appendChild(head)
+      addMotion(comet, trackId, dur, -((dur * i) / 2))
+      g.appendChild(comet)
+    }
+  }
+
+  /** 箭头：连续人字形沿链路推进；去程为实心箭头，回程为空心描边箭头 */
+  function addArrows(g, trackId, color, phase, dur) {
+    for (var i = 0; i < 3; i++) {
+      var chevron = svgEl('path')
+      chevron.setAttribute('class', 'tf-flow tf-chevron tf-' + phase)
+      chevron.setAttribute(
+        'd',
+        phase === 'reply' ? 'M -4.5 -5.5 L 3 -0 L -4.5 5.5' : 'M -3.5 -6 L 4 0 L -3.5 6 L -0.5 0 Z'
+      )
+      chevron.setAttribute('stroke', color)
+      if (phase === 'reply') chevron.setAttribute('fill', 'none')
+      else chevron.setAttribute('fill', color)
+      addMotion(chevron, trackId, dur, -((dur * i) / 3))
+      g.appendChild(chevron)
+    }
+  }
+
+  /** 数据包：Packet Tracer 风格的小信封；去程为实心规则色信封，回程为白底描边信封 */
+  function addPackets(g, trackId, color, phase, dur) {
+    for (var i = 0; i < 2; i++) {
+      var wrap = svgEl('g')
+      wrap.setAttribute('class', 'tf-flow tf-packet tf-' + phase)
+      var body = svgEl('rect')
+      body.setAttribute('x', '-12')
+      body.setAttribute('y', '-8')
+      body.setAttribute('width', '24')
+      body.setAttribute('height', '16')
+      body.setAttribute('rx', '3.6')
+      body.setAttribute('stroke', color)
+      body.setAttribute('stroke-width', '1.6')
+      body.setAttribute('fill', phase === 'reply' ? '#ffffff' : color)
+      body.setAttribute('class', 'tf-packet-body')
+      wrap.appendChild(body)
+      var flap = svgEl('path')
+      flap.setAttribute('d', 'M -9 -5.4 L 0 1.8 L 9 -5.4')
+      flap.setAttribute('fill', 'none')
+      flap.setAttribute('stroke', phase === 'reply' ? color : '#ffffff')
+      flap.setAttribute('stroke-width', '1.6')
+      flap.setAttribute('stroke-linecap', 'round')
+      flap.setAttribute('stroke-linejoin', 'round')
+      flap.setAttribute('class', 'tf-packet-flap')
+      wrap.appendChild(flap)
+      addMotion(wrap, trackId, dur, -((dur * i) / 2))
+      g.appendChild(wrap)
+    }
+  }
+
+  /**
+   * 按 EVE 流量洞察命中 / 报文捕获在原生线缆上叠加流量动画：
+   * - 每个流向一条车道，去程（请求/发包）与回程（应答/回包）分居线缆两侧且使用不同颜色；
+   * - 动画样式由 data.style 指定：meteor（流星）/ packet（数据包）/ arrow（箭头）/ dash（虚线）。
+   */
   function applyTraffic(data) {
     var world = document.getElementById('world')
     if (!world) return
@@ -430,23 +603,27 @@
     if (old) old.remove()
     var flows = data.enabled && Array.isArray(data.flows) ? data.flows : []
     if (!flows.length || typeof connectionGraph !== 'function') return
+    var style = FLOW_STYLES.indexOf(data.style) >= 0 ? data.style : 'meteor'
     var edges = connectionGraph(
       typeof nodes !== 'undefined' ? nodes : [],
       typeof nets !== 'undefined' ? nets : []
     ).edges
     var connectors = Array.prototype.slice.call(world.querySelectorAll('svg.jtk-connector'))
-    var svg = document.createElementNS(SVG_NS, 'svg')
+    var svg = svgEl('svg')
     svg.setAttribute('id', 'traffic-overlay')
+    svg.setAttribute('data-style', style)
+    world.appendChild(svg)
     var drawn = 0
+    var flowIndex = 0
 
     for (var fi = 0; fi < flows.length; fi++) {
       var flow = flows[fi]
-      var color = /^#[0-9a-f]{3,8}$/i.test(flow.color || '') ? flow.color : '#38bdf8'
+      var color = flowColorOf(flow.color)
       var ingressId = Number(flow.ingressNodeId)
       var ingressIface = String(flow.ingressIface || flow.ingressLabel || '')
       var egressId = Number(flow.egressNodeId)
       var egressIface = String(flow.egressIface || flow.egressLabel || '')
-      var reverse = false
+      var hitA = false
       var edgeIndex = -1
 
       for (var ei = 0; ei < edges.length; ei++) {
@@ -455,70 +632,93 @@
         var bId = Number(edge.b && edge.b.id)
         var aName = String((edge.pa && edge.pa.name) || '')
         var bName = String((edge.pb && edge.pb.name) || '')
-        var hitA = aId === ingressId && (!ingressIface || aName === ingressIface)
-        var hitB = bId === ingressId && (!ingressIface || bName === ingressIface)
-        if (!hitA && !hitB) continue
+        var aHit = aId === ingressId && (!ingressIface || aName === ingressIface)
+        var bHit = bId === ingressId && (!ingressIface || bName === ingressIface)
+        if (!aHit && !bHit) continue
         if (egressId > 0) {
           var outA = aId === egressId && (!egressIface || aName === egressIface)
           var outB = bId === egressId && (!egressIface || bName === egressIface)
           if (!outA && !outB) continue
         }
         edgeIndex = ei
-        reverse = hitA
+        hitA = aHit
         break
       }
       if (edgeIndex < 0 || !connectors[edgeIndex]) continue
-      var srcPath = connectors[edgeIndex].querySelector('path')
+      var conn = connectors[edgeIndex]
+      var srcPath = conn.querySelector('path')
       if (!srcPath) continue
       var d = srcPath.getAttribute('d')
       if (!d) continue
 
+      var directed = egressId > 0
+      var phase = directed && flow.phase === 'reply' ? 'reply' : 'request'
+      // 流向：EVE 流量洞察按出口方向统计命中 —— 命中节点即报文的发出方（沿连接器 a→b 或 b→a）
+      var reverse = directed ? !hitA : false
+      var lane = directed ? (phase === 'reply' ? -2.6 : 2.6) : 0
+
       // jsPlumb 连接器 path 的 d 坐标相对于连接器的 SVG 原点，必须平移到世界坐标
-      var conn = connectors[edgeIndex]
-      var g = document.createElementNS(SVG_NS, 'g')
+      var g = svgEl('g')
       g.setAttribute('data-edge-index', String(edgeIndex))
+      g.setAttribute('data-phase', phase)
+      g.setAttribute('data-reverse', reverse ? '1' : '0')
+      g.setAttribute('data-lane', String(lane))
+      g.setAttribute('style', 'color:' + color)
       var offX = parseFloat(conn.style.left) || 0
       var offY = parseFloat(conn.style.top) || 0
       g.setAttribute('transform', 'translate(' + offX + ',' + offY + ')')
       svg.appendChild(g)
 
-      var line = document.createElementNS(SVG_NS, 'path')
-      line.setAttribute('d', d)
-      line.setAttribute('class', 'tf-line' + (egressId > 0 ? (reverse ? ' rev' : '') : ' undir'))
-      line.setAttribute('stroke', color)
-      line.setAttribute('style', 'color:' + color)
-      g.appendChild(line)
+      // 隐藏参照路径：保留连接器原始 d，拖动后由 syncOverlayGeometry 同步并重新采样轨迹
+      var guide = svgEl('path')
+      guide.setAttribute('d', d)
+      guide.setAttribute('class', 'tf-line tf-guide')
+      g.appendChild(guide)
 
-      if (egressId > 0) {
-        var pid = 'tf-path-' + fi
-        line.setAttribute('id', pid)
-        for (var dIdx = 0; dIdx < 2; dIdx++) {
-          var dot = document.createElementNS(SVG_NS, 'circle')
-          dot.setAttribute('r', '3.6')
-          dot.setAttribute('fill', color)
-          dot.setAttribute('class', 'tf-dot')
-          dot.setAttribute('style', 'color:' + color)
-          var motion = document.createElementNS(SVG_NS, 'animateMotion')
-          motion.setAttribute('dur', '1.6s')
-          motion.setAttribute('begin', dIdx ? '-0.8s' : '0s')
-          motion.setAttribute('repeatCount', 'indefinite')
-          motion.setAttribute('calcMode', 'linear')
-          if (reverse) {
-            motion.setAttribute('keyPoints', '1;0')
-            motion.setAttribute('keyTimes', '0;1')
-          }
-          var mpath = document.createElementNS(SVG_NS, 'mpath')
-          mpath.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + pid)
-          mpath.setAttribute('href', '#' + pid)
-          motion.appendChild(mpath)
-          dot.appendChild(motion)
-          g.appendChild(dot)
-        }
+      var totalLen = 0
+      try {
+        totalLen = guide.getTotalLength()
+      } catch (err) {
+        totalLen = 0
+      }
+      var trackD = buildTrackD(guide, reverse, lane) || d
+      var trackId = 'tf-track-' + flowIndex
+      var track = svgEl('path')
+      track.setAttribute('d', trackD)
+      track.setAttribute('class', 'tf-track')
+      track.setAttribute('id', trackId)
+      g.appendChild(track)
+      flowIndex++
+
+      if (style === 'dash') {
+        var dash = svgEl('path')
+        dash.setAttribute('d', trackD)
+        dash.setAttribute('class', 'tf-dash' + (directed ? '' : ' undir'))
+        dash.setAttribute('stroke', color)
+        g.appendChild(dash)
+      } else {
+        var halo = svgEl('path')
+        halo.setAttribute('d', trackD)
+        halo.setAttribute('class', 'tf-halo')
+        halo.setAttribute('stroke', color)
+        g.appendChild(halo)
+      }
+
+      var baseLen = Math.max(totalLen, 120)
+      if (style === 'meteor') {
+        var meteorDur = Math.max(1.1, Math.min(3.4, baseLen / 190))
+        addMeteor(g, trackId, color, phase, meteorDur)
+      } else if (style === 'arrow') {
+        var arrowDur = Math.max(0.9, Math.min(2.8, baseLen / 240))
+        addArrows(g, trackId, color, phase, arrowDur)
+      } else if (style === 'packet') {
+        var packetDur = Math.max(1.4, Math.min(4.2, baseLen / 130))
+        addPackets(g, trackId, color, phase, packetDur)
       }
       drawn++
     }
 
-    if (drawn) world.appendChild(svg)
+    if (!drawn) svg.remove()
   }
 
   /** 在画布上叠加 AP 覆盖环与终端信号徽标（只读，不改动 EVE 实验） */

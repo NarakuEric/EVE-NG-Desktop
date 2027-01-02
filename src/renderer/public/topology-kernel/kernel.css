@@ -182,7 +182,7 @@ body.layout-locked .topology-node {
   cursor: pointer;
 }
 
-/* EVE 流量洞察：线缆流向动画覆盖层 */
+/* 线缆流量动画覆盖层：去程（发包）与回程（回包）分车道、分色显示；样式可选 */
 #traffic-overlay {
   position: absolute;
   left: 0;
@@ -195,37 +195,73 @@ body.layout-locked .topology-node {
   z-index: 1001;
 }
 
-#traffic-overlay .tf-line {
+/* 隐藏的参照路径与运动轨迹：只提供几何，不绘制 */
+#traffic-overlay .tf-line,
+#traffic-overlay .tf-track {
   fill: none;
-  stroke-width: 3.8;
+  stroke: none;
+}
+
+/* 线缆底光：有流量时把整条链路微微提亮，让流向更明显 */
+#traffic-overlay .tf-halo {
+  fill: none;
+  stroke-width: 2.2;
   stroke-linecap: round;
-  stroke-dasharray: 10 12;
-  opacity: 0.95;
-  filter: drop-shadow(0 0 4px currentColor);
-  animation: tf-dash-fwd 0.8s linear infinite;
+  opacity: 0.3;
 }
 
-#traffic-overlay .tf-line.rev {
-  animation-name: tf-dash-rev;
-}
-
-#traffic-overlay .tf-line.undir {
-  animation: tf-breathe 1.6s ease-in-out infinite;
-}
-
-#traffic-overlay .tf-dot {
+/* 流星：亮头 + 渐隐长尾；头始终朝行进方向 */
+#traffic-overlay .tf-meteor {
   filter: drop-shadow(0 0 3px currentColor);
+}
+
+#traffic-overlay .tf-request-head {
+  stroke: none;
+}
+
+#traffic-overlay .tf-reply-head {
+  fill: #ffffff;
+  stroke-width: 2.2;
+}
+
+/* 箭头：沿链路推进的人字形 */
+#traffic-overlay .tf-chevron {
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#traffic-overlay .tf-chevron.tf-request {
+  stroke: none;
+}
+
+#traffic-overlay .tf-chevron.tf-reply {
+  filter: drop-shadow(0 0 2px currentColor);
+}
+
+/* 数据包：Packet Tracer 风格的小信封 */
+#traffic-overlay .tf-packet {
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.35));
+}
+
+/* 虚线流光：沿去程 / 回程各自的车道流动 */
+#traffic-overlay .tf-dash {
+  fill: none;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 9 11;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 3px currentColor);
+  animation: tf-dash-fwd 0.75s linear infinite;
+}
+
+#traffic-overlay .tf-dash.undir {
+  animation: tf-breathe 1.6s ease-in-out infinite;
 }
 
 @keyframes tf-dash-fwd {
   to {
-    stroke-dashoffset: -22;
-  }
-}
-
-@keyframes tf-dash-rev {
-  to {
-    stroke-dashoffset: 22;
+    stroke-dashoffset: -20;
   }
 }
 

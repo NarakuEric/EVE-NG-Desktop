@@ -21,7 +21,7 @@ import type {
   TrafficFilterInput
 } from '@shared/types'
 import { EveClient } from './eve-client'
-import { loadProfile, saveProfile, updateStoredConsoleMode } from './store'
+import { loadProfile, loadProfiles, removeStoredServer, saveProfile, updateStoredConsoleMode } from './store'
 import { ConsoleManager } from './telnet'
 import { VncBridgeManager } from './vnc-bridge'
 import { ConsoleWsProxyManager } from './console-ws-proxy'
@@ -440,6 +440,8 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('auth:saved-profile', () => loadProfile())
+  ipcMain.handle('auth:saved-servers', () => loadProfiles())
+  ipcMain.handle('auth:remove-server', (_event, url: string) => removeStoredServer(String(url ?? '')))
 
   ipcMain.handle('auth:login', async (_event, payload: LoginPayload): Promise<ApiResult<unknown>> => {
     const url = String(payload?.url ?? '').trim()

@@ -28,6 +28,8 @@ const api: EveBridge = {
   },
   auth: {
     savedProfile: () => ipcRenderer.invoke('auth:saved-profile'),
+    servers: () => ipcRenderer.invoke('auth:saved-servers'),
+    removeServer: (url) => ipcRenderer.invoke('auth:remove-server', url),
     login: (payload) => ipcRenderer.invoke('auth:login', payload),
     logout: () => ipcRenderer.invoke('auth:logout')
   },

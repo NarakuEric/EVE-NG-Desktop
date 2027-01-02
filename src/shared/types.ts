@@ -294,6 +294,15 @@ export interface ProfileRecord {
   consoleMode: ConsoleMode
 }
 
+/** 已保存的服务器连接：每个服务器独立保存用户名、加密密码与控制台模式 */
+export interface SavedServer {
+  url: string
+  username: string
+  password: string
+  remember: boolean
+  consoleMode: ConsoleMode
+}
+
 export interface LoginPayload {
   url: string
   username: string
@@ -523,6 +532,12 @@ export interface CaptureFlowHint {
   protocol: string
   srcMac?: string
   dstMac?: string
+  /** 解析摘要与传输层特征：让主窗口判断该报文是请求（发包）还是应答（回包） */
+  info?: string
+  tcpFlags?: number
+  srcPort?: number
+  dstPort?: number
+  transport?: string
 }
 
 export interface SharedWorkspaceState {
@@ -536,6 +551,8 @@ export interface EveBridge {
   }
   auth: {
     savedProfile: () => Promise<ProfileRecord | null>
+    servers: () => Promise<SavedServer[]>
+    removeServer: (url: string) => Promise<SavedServer[]>
     login: (payload: LoginPayload) => Promise<ApiResult<LoginResult>>
     logout: () => Promise<void>
   }

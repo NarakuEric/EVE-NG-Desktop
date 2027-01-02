@@ -11,8 +11,20 @@ import {
   type UiFontId
 } from '@/stores/appearance'
 import { TERM_HIGHLIGHT_OPTIONS, type TermHighlightMode } from '@shared/term-highlight'
+import { TRAFFIC_FLOW_STYLES, type TrafficFlowStyle } from '@shared/traffic-map'
+import { computed } from 'vue'
+import { useTrafficStore } from '@/stores/traffic'
 
 const appearance = useAppearanceStore()
+const traffic = useTrafficStore()
+
+const flowStyleHint = computed(
+  () => TRAFFIC_FLOW_STYLES.find((item) => item.id === traffic.style)?.hint ?? ''
+)
+
+function pickFlowStyle(id: TrafficFlowStyle): void {
+  traffic.setStyle(id)
+}
 
 function pickTheme(id: ThemeId): void {
   appearance.setTheme(id)
@@ -56,6 +68,25 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
             <span class="ap-theme-name">{{ theme.label }}</span>
           </el-button>
         </div>
+      </section>
+
+      <section class="ap-section">
+        <label class="ap-label">流量动画（线缆流向）</label>
+        <div class="ap-flows" role="radiogroup" aria-label="流量动画样式">
+          <el-button
+            v-for="style in TRAFFIC_FLOW_STYLES"
+            :key="style.id"
+            class="ap-flow"
+            :class="{ active: traffic.style === style.id }"
+            role="radio"
+            :aria-checked="traffic.style === style.id"
+            :title="style.hint"
+            @click="pickFlowStyle(style.id)"
+          >
+            {{ style.label }}
+          </el-button>
+        </div>
+        <span class="ap-tip">{{ flowStyleHint }} · 去程用规则色，回程用对比色</span>
       </section>
 
       <section class="ap-section">
@@ -122,6 +153,35 @@ function themeSwatch(theme: (typeof THEMES)[number]): Record<string, string> {
 </template>
 
 <style scoped lang="scss">
+.ap-flows {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ap-flow {
+  height: 32px !important;
+  margin: 0 !important;
+  padding: 0 6px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--panel-2) !important;
+  color: var(--text-2) !important;
+  font-size: 12px !important;
+
+  &:hover {
+    border-color: var(--primary-border) !important;
+  }
+
+  &.active,
+  &.active:hover {
+    border-color: var(--primary) !important;
+    background: var(--primary-soft) !important;
+    color: var(--primary-deep) !important;
+    box-shadow: 0 0 0 2px var(--primary-soft-2);
+  }
+}
+
 .appearance-btn {
   width: 30px !important;
   height: 30px !important;

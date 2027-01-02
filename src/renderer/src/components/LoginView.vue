@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { Link, Lock, User } from '@element-plus/icons-vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Close, Link, Lock, User } from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
 import { useUpdateStore } from '@/stores/update'
 import { friendlyAuthMessage } from '@shared/auth-message'
@@ -16,6 +16,31 @@ const form = reactive({
 })
 const error = ref('')
 const version = ref(__BUILD_META__.version)
+const savedServers = computed(() => session.servers)
+
+function serverKey(url: string): string {
+  return url.trim().replace(/\/+$/, '').toLowerCase()
+}
+
+/** 选中已保存服务器时，自动带出该服务器对应的用户名、密码与控制台模式；输入新地址时清空旧凭据避免串用 */
+function applyServer(url: string): void {
+  const key = serverKey(url)
+  const saved = session.servers.find((item) => serverKey(item.url) === key)
+  if (saved) {
+    form.username = saved.username
+    form.password = saved.password
+    form.remember = saved.remember
+    form.consoleMode = saved.consoleMode || 'direct'
+    return
+  }
+  form.username = ''
+  form.password = ''
+}
+
+async function removeServer(url: string): Promise<void> {
+  await session.removeServer(url)
+  if (serverKey(form.url) === serverKey(url)) form.url = ''
+}
 
 onMounted(async () => {
   try {
@@ -166,14 +191,36 @@ async function submit(): Promise<void> {
 
         <el-form label-position="top" @submit.prevent="submit">
           <el-form-item label="服务器地址">
-            <el-input
+            <el-select
               v-model="form.url"
+              class="server-select"
               size="large"
-              placeholder="https://192.168.1.100"
-              :prefix-icon="Link"
+              filterable
+              allow-create
+              default-first-option
+              :reserve-keyword="false"
+              placeholder="选择已保存的服务器，或输入新地址"
               spellcheck="false"
               autocomplete="off"
-            />
+              @change="applyServer"
+            >
+              <template #prefix>
+                <el-icon><Link /></el-icon>
+              </template>
+              <el-option v-for="item in savedServers" :key="item.url" :label="item.url" :value="item.url">
+                <div class="srv-option">
+                  <span class="srv-url">{{ item.url }}</span>
+                  <span class="srv-meta">
+                    <span class="srv-user">{{ item.username || '未保存用户名' }}</span>
+                    <span class="srv-mode">{{ item.consoleMode === 'h5-only' ? 'HTML5' : 'Direct' }}</span>
+                  </span>
+                  <el-icon class="srv-del" title="移除该服务器" @click.stop="removeServer(item.url)">
+                    <Close />
+                  </el-icon>
+                </div>
+              </el-option>
+            </el-select>
+            <p class="mode-hint">每台服务器会分别记住自己的用户名、密码与控制台模式</p>
           </el-form-item>
           <el-form-item label="用户名">
             <el-input
@@ -197,7 +244,7 @@ async function submit(): Promise<void> {
           </el-form-item>
 
           <el-form-item label="控制台模式（Console Mode）">
-            <el-select v-model="form.consoleMode" size="large" style="width: 100%">
+            <el-select v-model="form.consoleMode" class="mode-select" size="large" style="width: 100%">
               <el-option label="Direct Console" value="direct" />
               <el-option label="HTML5 Console" value="h5-only" />
             </el-select>
@@ -447,6 +494,74 @@ h1 {
 
   &.is-focus {
     box-shadow: 0 0 0 1.5px var(--primary) inset;
+  }
+}
+
+.server-select {
+  width: 100%;
+
+  :deep(.el-select__wrapper) {
+    border-radius: 10px;
+    padding: 2px 12px;
+    box-shadow: 0 0 0 1px var(--line-strong) inset;
+    min-height: 44px;
+
+    &.is-focused {
+      box-shadow: 0 0 0 1.5px var(--primary) inset;
+    }
+  }
+
+  :deep(.el-select__prefix) {
+    color: var(--text-3);
+    font-size: 15px;
+    margin-right: 6px;
+  }
+}
+
+.srv-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+
+  .srv-url {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .srv-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  .srv-mode {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+
+  .srv-del {
+    flex: none;
+    font-size: 13px;
+    color: var(--text-3);
+    border-radius: 5px;
+
+    &:hover {
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.1);
+    }
   }
 }
 

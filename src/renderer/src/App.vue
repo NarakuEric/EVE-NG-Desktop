@@ -75,7 +75,12 @@ onMounted(() => {
       protocol: payload.protocol,
       appProtocol: payload.protocol,
       srcMac: payload.srcMac,
-      dstMac: payload.dstMac
+      dstMac: payload.dstMac,
+      info: payload.info,
+      tcpFlags: payload.tcpFlags,
+      srcPort: payload.srcPort,
+      dstPort: payload.dstPort,
+      transport: payload.transport
     } as ParsedPacket)
   })
   document.addEventListener('mousedown', onMainDocPointerDown)

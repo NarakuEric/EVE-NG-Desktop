@@ -506,7 +506,12 @@ function handleEvent(event: CaptureStreamEvent): void {
             ifaceId: selectedIfaceId.value,
             protocol: parsed.appProtocol || parsed.protocol || 'TCP',
             srcMac: parsed.srcMac,
-            dstMac: parsed.dstMac
+            dstMac: parsed.dstMac,
+            info: parsed.info,
+            tcpFlags: parsed.tcpFlags,
+            srcPort: parsed.srcPort,
+            dstPort: parsed.dstPort,
+            transport: parsed.transport
           })
         }
         batch.push({

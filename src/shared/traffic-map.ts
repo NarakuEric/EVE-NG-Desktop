@@ -1,4 +1,22 @@
+import type { ParsedPacket } from './packet-core'
 import type { EveTopoLink } from './types'
+
+/** 流向相位：request = 去程（发包），reply = 回程（回包） */
+export type TrafficPhase = 'request' | 'reply'
+
+/** 线缆流量动画样式 */
+export type TrafficFlowStyle = 'meteor' | 'packet' | 'arrow' | 'dash'
+
+export const TRAFFIC_FLOW_STYLES: { id: TrafficFlowStyle; label: string; hint: string }[] = [
+  { id: 'meteor', label: '流星', hint: '亮头拖尾的彗星沿链路飞行，方向最醒目' },
+  { id: 'packet', label: '数据包', hint: 'Packet Tracer 风格：小信封报文沿链路传递' },
+  { id: 'arrow', label: '箭头', hint: '连续箭头沿链路推进，指向清晰' },
+  { id: 'dash', label: '虚线', hint: '经典虚线流光，沿链路流动' }
+]
+
+export function normalizeTrafficFlowStyle(value: unknown): TrafficFlowStyle {
+  return value === 'packet' || value === 'arrow' || value === 'dash' ? value : 'meteor'
+}
 
 export interface TrafficFlow {
   ingressNodeId: number
@@ -8,6 +26,8 @@ export interface TrafficFlow {
   color: string
   title: string
   packets: number
+  /** 去程（发包）或回程（回包）；缺省按去程处理 */
+  phase?: TrafficPhase
 }
 
 export interface TrafficMatchHit {
@@ -183,4 +203,172 @@ export function mapTrafficMatches(
     }
   }
   return flows
+}
+
+function parseHexColor(hex: string): [number, number, number] | null {
+  const text = String(hex ?? '').trim().replace(/^#/, '')
+  if (/^[0-9a-f]{3}$/i.test(text)) {
+    return [parseInt(text[0] + text[0], 16), parseInt(text[1] + text[1], 16), parseInt(text[2] + text[2], 16)]
+  }
+  if (/^[0-9a-f]{6}/i.test(text)) {
+    return [parseInt(text.slice(0, 2), 16), parseInt(text.slice(2, 4), 16), parseInt(text.slice(4, 6), 16)]
+  }
+  return null
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255
+  const gn = g / 255
+  const bn = b / 255
+  const max = Math.max(rn, gn, bn)
+  const min = Math.min(rn, gn, bn)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  let h = 0
+  if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6
+  else if (max === gn) h = ((bn - rn) / d + 2) / 6
+  else h = ((rn - gn) / d + 4) / 6
+  return [h, s, l]
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) return [l * 255, l * 255, l * 255]
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const hue = (t: number): number => {
+    let x = t
+    if (x < 0) x += 1
+    if (x > 1) x -= 1
+    if (x < 1 / 6) return p + (q - p) * 6 * x
+    if (x < 1 / 2) return q
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6
+    return p
+  }
+  return [hue(h + 1 / 3) * 255, hue(h) * 255, hue(h - 1 / 3) * 255]
+}
+
+function toHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * 回程（回包）配色：把规则颜色沿色相环旋转约 150°，保持相同饱和度与亮度，
+ * 让去程与回程在同一条链路上既有明显区分，又保持同等醒目程度。
+ */
+export function replyColorOf(color: string): string {
+  const rgb = parseHexColor(color)
+  if (!rgb) return '#fb7185'
+  const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2])
+  const shifted = (h + 150 / 360) % 1
+  return toHex(hslToRgb(shifted, s, l))
+}
+
+function endpointKey(nodeId: number, iface: string): string {
+  return `${nodeId}|${iface}`
+}
+
+/**
+ * 为一组流向标注去程 / 回程：
+ * - 同一链路上同一时刻只有一个方向：视为去程（request）；
+ * - 两个方向同时活跃：先出现的方向（firstSeen 更早）为去程，反向为回程（reply）；
+ *   同一轮同时出现时，报文数更多的一方为去程，仍相同则按节点编号较小的一方；
+ * - 回程使用色相旋转后的对比色，与去程规则色区分。
+ * firstSeen 以「节点 id|接口名」为键记录该方向首次检测到的时间戳。
+ */
+export function annotateTrafficPhases(
+  flows: TrafficFlow[],
+  firstSeen: Record<string, number> = {}
+): TrafficFlow[] {
+  if (!flows.length) return flows
+  interface DirInfo {
+    key: string
+    nodeId: number
+    first: number
+    packets: number
+  }
+  const linkGroups = new Map<string, TrafficFlow[]>()
+  for (const flow of flows) {
+    if (!(flow.egressNodeId > 0)) continue
+    const a = endpointKey(flow.ingressNodeId, flow.ingressIface)
+    const b = endpointKey(flow.egressNodeId, flow.egressIface)
+    const linkKey = a < b ? `${a}=${b}` : `${b}=${a}`
+    const list = linkGroups.get(linkKey)
+    if (list) list.push(flow)
+    else linkGroups.set(linkKey, [flow])
+  }
+
+  const phaseOf = new Map<TrafficFlow, TrafficPhase>()
+  for (const group of linkGroups.values()) {
+    const dirs = new Map<string, DirInfo>()
+    for (const flow of group) {
+      const key = endpointKey(flow.ingressNodeId, flow.ingressIface)
+      const seen = firstSeen[key]
+      const first = typeof seen === 'number' && Number.isFinite(seen) ? seen : Number.POSITIVE_INFINITY
+      const packets = Number(flow.packets) || 0
+      const existing = dirs.get(key)
+      if (existing) {
+        existing.first = Math.min(existing.first, first)
+        existing.packets += packets
+      } else {
+        dirs.set(key, { key, nodeId: flow.ingressNodeId, first, packets })
+      }
+    }
+    let requestKey = ''
+    if (dirs.size >= 2) {
+      const ordered = [...dirs.values()].sort((x, y) => {
+        if (x.first !== y.first) return x.first - y.first
+        if (x.packets !== y.packets) return y.packets - x.packets
+        if (x.nodeId !== y.nodeId) return x.nodeId - y.nodeId
+        return x.key < y.key ? -1 : x.key > y.key ? 1 : 0
+      })
+      requestKey = ordered[0].key
+    }
+    for (const flow of group) {
+      const key = endpointKey(flow.ingressNodeId, flow.ingressIface)
+      phaseOf.set(flow, requestKey && key !== requestKey ? 'reply' : 'request')
+    }
+  }
+
+  return flows.map((flow) => {
+    const phase: TrafficPhase = phaseOf.get(flow) ?? 'request'
+    if (phase === 'request') return { ...flow, phase }
+    return { ...flow, phase, color: replyColorOf(flow.color) }
+  })
+}
+
+/**
+ * 根据已解析报文判断是请求（发包）还是应答（回包）：
+ * ICMP Echo request/reply、ARP who-has/is-at、DNS query/response、TCP SYN / SYN-ACK 等。
+ */
+export function classifyPacketPhase(parsed: Partial<ParsedPacket> | null | undefined): TrafficPhase {
+  if (!parsed) return 'request'
+  const transport = String(parsed.transport || '').toUpperCase()
+  const protocol = String(parsed.protocol || '').toUpperCase()
+  const app = String(parsed.appProtocol || '').toUpperCase()
+  const info = String(parsed.info || '')
+  if (protocol.includes('ICMP') || transport.includes('ICMP')) {
+    if (/echo[^,]*reply/i.test(info)) return 'reply'
+    if (/echo[^,]*request/i.test(info)) return 'request'
+    if (/unreachable|time exceeded|redirect/i.test(info)) return 'reply'
+  }
+  if (protocol === 'ARP' || transport === 'ARP') {
+    if (/is at/i.test(info)) return 'reply'
+    if (/who has|who-has/i.test(info)) return 'request'
+  }
+  if (app === 'DNS' || app === 'MDNS') {
+    const srcPort = Number(parsed.srcPort || 0)
+    const dstPort = Number(parsed.dstPort || 0)
+    if (srcPort === 53 || srcPort === 5353) return 'reply'
+    if (dstPort === 53 || dstPort === 5353) return 'request'
+  }
+  if (typeof parsed.tcpFlags === 'number') {
+    const flags = parsed.tcpFlags
+    const syn = (flags & 0x02) !== 0
+    const ack = (flags & 0x10) !== 0
+    if (syn && !ack) return 'request'
+    if (syn || (flags & 0x04) !== 0 || (flags & 0x01) !== 0 || ack) return 'reply'
+  }
+  return 'request'
 }

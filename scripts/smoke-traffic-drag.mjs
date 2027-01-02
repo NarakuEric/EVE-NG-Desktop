@@ -136,7 +136,78 @@ try {
     result.apCy === '172' &&
     result.staRectX === '358'
   if (!ok) throw new Error(`几何同步断言失败：${JSON.stringify(result)}`)
+
+  const styles = await page.evaluate(async () => {
+    const waitFrames = () => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 120))
+    const post = (msg) => window.postMessage({ source: 'eve-shell', ...msg }, '*')
+    const flows = [
+      { ingressNodeId: 1, ingressIface: 'Gi0/0', egressNodeId: 2, egressIface: 'Gi0/0', color: '#38bdf8', phase: 'request', packets: 3 },
+      { ingressNodeId: 2, ingressIface: 'Gi0/0', egressNodeId: 1, egressIface: 'Gi0/0', color: '#f83bb8', phase: 'reply', packets: 3 }
+    ]
+    const snapshot = () => {
+      const svg = document.getElementById('traffic-overlay')
+      if (!svg) return { error: 'no overlay' }
+      const groups = [...svg.querySelectorAll('g[data-edge-index]')]
+      const tracks = groups.map((g) => {
+        const d = g.querySelector('path.tf-track').getAttribute('d') || ''
+        const nums = d.match(/-?\d+(?:\.\d+)?/g) || []
+        return { phase: g.getAttribute('data-phase'), first: nums.slice(0, 2).map(Number), last: nums.slice(-2).map(Number) }
+      })
+      const motion = [...svg.querySelectorAll('animateMotion')].map((m) => ({
+        dur: m.getAttribute('dur'),
+        rotate: m.getAttribute('rotate'),
+        href: m.querySelector('mpath')?.getAttribute('href') || ''
+      }))
+      return {
+        style: svg.getAttribute('data-style'),
+        groups: groups.length,
+        phases: groups.map((g) => g.getAttribute('data-phase')),
+        tracks,
+        motion,
+        comets: svg.querySelectorAll('.tf-meteor').length,
+        chevrons: svg.querySelectorAll('.tf-chevron').length,
+        envelopes: svg.querySelectorAll('.tf-packet').length,
+        dashes: svg.querySelectorAll('.tf-dash').length,
+        packetFills: [...svg.querySelectorAll('.tf-packet-body')].map((el) => ({
+          phase: el.parentNode.getAttribute('class'),
+          fill: el.getAttribute('fill')
+        }))
+      }
+    }
+    const out = {}
+    for (const style of ['meteor', 'packet', 'arrow', 'dash']) {
+      post({ type: 'traffic', enabled: true, style, flows })
+      await waitFrames()
+      out[style] = snapshot()
+    }
+    return out
+  })
+
+  // 第一阶段已把 node1 拖到 (160,140)，连接器路径为 M 192 172 L 332 132；车道沿法线偏移约 2.6px
+  const near = (pt, x, y) => Math.abs(pt[0] - x) <= 4 && Math.abs(pt[1] - y) <= 4
+  const meteor = styles.meteor
+  const packet = styles.packet
+  const arrow = styles.arrow
+  const dash = styles.dash
+  const checks = {
+    styles: ['meteor', 'packet', 'arrow', 'dash'].every((id) => styles[id]?.style === id),
+    twoLanes: meteor.groups === 2 && meteor.phases.join(',') === 'request,reply',
+    requestForward: meteor.tracks[0] && near(meteor.tracks[0].first, 192, 172) && near(meteor.tracks[0].last, 332, 132),
+    replyBackward: meteor.tracks[1] && near(meteor.tracks[1].first, 332, 132) && near(meteor.tracks[1].last, 192, 172),
+    lanesSeparated: meteor.tracks[0].first[1] !== meteor.tracks[1].first[1],
+    comets: meteor.comets === 4,
+    meteorMotion: meteor.motion.length === 4 && meteor.motion.every((m) => m.rotate === 'auto' && m.href.startsWith('#tf-track-')),
+    envelopes: packet.envelopes === 4,
+    packetColors:
+      packet.packetFills.filter((p) => p.phase.includes('tf-request')).every((p) => p.fill === '#38bdf8') &&
+      packet.packetFills.filter((p) => p.phase.includes('tf-reply')).every((p) => p.fill === '#ffffff'),
+    chevrons: arrow.chevrons === 6,
+    dashes: dash.dashes === 2
+  }
+  const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k)
+  if (failed.length) throw new Error(`流量样式断言失败：${failed.join(', ')} :: ${JSON.stringify(styles)}`)
   console.log('[traffic-drag] OK', JSON.stringify(result))
+  console.log('[traffic-styles] OK', Object.keys(checks).join(', '))
 } finally {
   await app?.close()
   rmSync(dir, { recursive: true, force: true })

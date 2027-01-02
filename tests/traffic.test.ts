@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { createTrafficActivityTracker, mapTrafficMatches } from '../src/shared/traffic-map'
+import {
+  annotateTrafficPhases,
+  classifyPacketPhase,
+  createTrafficActivityTracker,
+  mapTrafficMatches,
+  replyColorOf,
+  type TrafficFlow
+} from '../src/shared/traffic-map'
+import type { ParsedPacket } from '../src/shared/packet-core'
 import type { EveTopoLink } from '../src/shared/types'
 
 const topology: EveTopoLink[] = [
@@ -114,5 +122,90 @@ describe('traffic activity tracker', () => {
     expect(reset).toHaveLength(1)
     expect(reset[0].filters[0].packets).toBe(1)
     expect(tracker.active(4000 + 2499)).toHaveLength(1)
+  })
+})
+
+const flow = (over: Partial<TrafficFlow> = {}): TrafficFlow => ({
+  ingressNodeId: 1,
+  ingressIface: 'e0/0',
+  egressNodeId: 2,
+  egressIface: 'e0/0',
+  color: '#38bdf8',
+  title: 'icmp',
+  packets: 3,
+  ...over
+})
+
+describe('traffic phase annotation', () => {
+  it('marks the first-seen direction as request and its opposite as reply with a shifted color', () => {
+    const flows = annotateTrafficPhases(
+      [flow({ ingressNodeId: 2, egressNodeId: 1 }), flow({ ingressNodeId: 1, egressNodeId: 2 })],
+      { '1|e0/0': 2000, '2|e0/0': 1500 }
+    )
+    const from2 = flows.find((f) => f.ingressNodeId === 2)!
+    const from1 = flows.find((f) => f.ingressNodeId === 1)!
+    expect(from2.phase).toBe('request')
+    expect(from2.color).toBe('#38bdf8')
+    expect(from1.phase).toBe('reply')
+    expect(from1.color).toBe(replyColorOf('#38bdf8'))
+    expect(from1.color).not.toBe('#38bdf8')
+  })
+
+  it('breaks a same-snapshot tie by packet count, then by lower node id', () => {
+    const byPackets = annotateTrafficPhases([
+      flow({ ingressNodeId: 1, egressNodeId: 2, packets: 2 }),
+      flow({ ingressNodeId: 2, egressNodeId: 1, packets: 5 })
+    ])
+    expect(byPackets.find((f) => f.ingressNodeId === 2)!.phase).toBe('request')
+    expect(byPackets.find((f) => f.ingressNodeId === 1)!.phase).toBe('reply')
+
+    const byNode = annotateTrafficPhases([
+      flow({ ingressNodeId: 2, egressNodeId: 1 }),
+      flow({ ingressNodeId: 1, egressNodeId: 2 })
+    ])
+    expect(byNode.find((f) => f.ingressNodeId === 1)!.phase).toBe('request')
+    expect(byNode.find((f) => f.ingressNodeId === 2)!.phase).toBe('reply')
+  })
+
+  it('keeps a single direction as request and leaves undirected flows untouched', () => {
+    const single = annotateTrafficPhases([flow()])
+    expect(single[0]).toMatchObject({ phase: 'request', color: '#38bdf8' })
+
+    const shared = annotateTrafficPhases([flow({ egressNodeId: 0, egressIface: '' })])
+    expect(shared[0].phase).toBe('request')
+    expect(shared[0].color).toBe('#38bdf8')
+  })
+
+  it('derives a distinct but valid reply color from the rule color', () => {
+    const reply = replyColorOf('#38bdf8')
+    expect(reply).toMatch(/^#[0-9a-f]{6}$/)
+    expect(reply).not.toBe('#38bdf8')
+    expect(replyColorOf('#38bdf8')).toBe(reply)
+    expect(replyColorOf('not-a-color')).toBe('#fb7185')
+  })
+})
+
+describe('packet phase classification', () => {
+  const packet = (over: Partial<ParsedPacket>): Partial<ParsedPacket> => ({
+    protocol: 'ICMP',
+    transport: 'ICMP',
+    info: 'Echo (ping) request  id=0x0001, seq=1/256, ttl=255',
+    ...over
+  })
+
+  it('classifies ICMP echo request / reply', () => {
+    expect(classifyPacketPhase(packet({}))).toBe('request')
+    expect(classifyPacketPhase(packet({ info: 'Echo (ping) reply    id=0x0001, seq=1/256, ttl=255' }))).toBe('reply')
+    expect(classifyPacketPhase(packet({ info: 'Destination unreachable (Port unreachable)' }))).toBe('reply')
+  })
+
+  it('classifies TCP SYN / SYN-ACK, ARP and DNS by flags and ports', () => {
+    expect(classifyPacketPhase({ protocol: 'TCP', transport: 'TCP', tcpFlags: 0x02 })).toBe('request')
+    expect(classifyPacketPhase({ protocol: 'TCP', transport: 'TCP', tcpFlags: 0x12 })).toBe('reply')
+    expect(classifyPacketPhase({ protocol: 'ARP', info: 'Who has 192.168.1.1? Tell 192.168.1.2' })).toBe('request')
+    expect(classifyPacketPhase({ protocol: 'ARP', info: '192.168.1.1 is at aa:bb:cc:dd:ee:ff' })).toBe('reply')
+    expect(classifyPacketPhase({ protocol: 'UDP', appProtocol: 'DNS', srcPort: 40000, dstPort: 53 })).toBe('request')
+    expect(classifyPacketPhase({ protocol: 'UDP', appProtocol: 'DNS', srcPort: 53, dstPort: 40000 })).toBe('reply')
+    expect(classifyPacketPhase(undefined)).toBe('request')
   })
 })
