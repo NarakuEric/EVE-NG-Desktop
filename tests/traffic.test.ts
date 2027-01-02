@@ -3,6 +3,7 @@ import {
   annotateTrafficPhases,
   CAPTURE_PACKET_IDLE_MS,
   classifyPacketPhase,
+  createEvePacketCounter,
   createPacketFlowTracker,
   createTrafficActivityTracker,
   mapTrafficMatches,
@@ -54,7 +55,9 @@ describe('traffic match mapping', () => {
       ingressIface: 'e0/0',
       egressNodeId: 1,
       egressIface: 'e0/0',
-      color: '#f00'
+      color: '#f00',
+      ruleUuid: 'f1',
+      hitKey: '2|2|f1'
     })
   })
 
@@ -297,5 +300,43 @@ describe('packet flow tracker (packet-driven flow lifetime)', () => {
     tracker.clear()
     expect(tracker.size).toBe(0)
     expect(tracker.nextExpiry(now)).toBeNull()
+  })
+})
+
+
+describe('EVE cumulative packet counter (per-packet flow pulses)', () => {
+  const hit = (uuid: string, packets: number, nodeId = 1, ifaceId = '0') => ({
+    nodeId,
+    ifaceId,
+    filters: [{ uuid, packets, bytes: packets * 100, color: '#38bdf8', title: uuid }]
+  })
+
+  it('emits the exact packet count for a fresh rule burst', () => {
+    const counter = createEvePacketCounter(12, 40)
+    const first = counter.push([hit('icmp', 5)])
+    expect(first).toEqual([{ hitKey: '1|0|icmp', count: 5 }])
+  })
+
+  it('only emits the grew amount between consecutive frames', () => {
+    const counter = createEvePacketCounter(12, 40)
+    counter.push([hit('icmp', 5)])
+    expect(counter.push([hit('icmp', 5)])).toEqual([])
+    expect(counter.push([hit('icmp', 8)])).toEqual([{ hitKey: '1|0|icmp', count: 3 }])
+    // 不同接口 / 规则分别计数
+    const multi = counter.push([hit('icmp', 10), hit('arp', 4, 2, '1')])
+    expect(multi).toEqual([
+      { hitKey: '1|0|icmp', count: 2 },
+      { hitKey: '2|1|arp', count: 4 }
+    ])
+  })
+
+  it('caps historical counts on first sight and treats a smaller counter as reset', () => {
+    const counter = createEvePacketCounter(12, 40)
+    expect(counter.push([hit('icmp', 148)])).toEqual([{ hitKey: '1|0|icmp', count: 12 }])
+    expect(counter.push([hit('icmp', 5)])).toEqual([{ hitKey: '1|0|icmp', count: 5 }])
+    counter.push([hit('icmp', 200)])
+    expect(counter.push([hit('icmp', 210)])).toEqual([{ hitKey: '1|0|icmp', count: 10 }])
+    counter.clear()
+    expect(counter.push([hit('icmp', 3)])).toEqual([{ hitKey: '1|0|icmp', count: 3 }])
   })
 })

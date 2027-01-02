@@ -30,6 +30,25 @@ export interface TrafficFlow {
   phase?: TrafficPhase
   /** 回程（回包）的自定义颜色；缺省时由规则色沿色相环旋转得到对比色 */
   replyColor?: string
+  /** 命中的流量过滤规则 UUID（用于按规则展示图例与着色） */
+  ruleUuid?: string
+  /** EVE 命中键：nodeId|ifaceId|filterUuid，用于按命中项计算累计报文增量 */
+  hitKey?: string
+}
+
+/** 单个报文对应的线缆流动画（一包一动画，不做循环播放） */
+export interface TrafficPulse {
+  id: string
+  ingressNodeId: number
+  ingressIface: string
+  egressNodeId: number
+  egressIface: string
+  color: string
+  phase: TrafficPhase
+  /** 产生该报文的过滤规则 UUID（若有） */
+  ruleUuid?: string
+  /** 加入时间戳（毫秒），用于清理历史队列 */
+  at: number
 }
 
 export interface TrafficMatchHit {
@@ -210,6 +229,51 @@ export function createTrafficActivityTracker(ttlMs = 2200): TrafficActivityTrack
   }
 }
 
+export interface EvePacketDelta {
+  hitKey: string
+  count: number
+}
+
+export interface EvePacketCounter {
+  /** 推入一帧 EVE 命中快照，返回各命中项相比上一帧新增的报文数（用于逐包生成线缆动画） */
+  push(matches: TrafficMatchLike[]): EvePacketDelta[]
+  clear(): void
+}
+
+/**
+ * EVE 流量洞察的命中计数是「累计值」：按命中项（nodeId|ifaceId|filterUuid）比较相邻帧，
+ * 只有计数增长的部分才算新发送的报文。首次见到某项时按其计数生成（有上限，避免历史累计刷屏），
+ * 计数变小视为规则重建后的重置。
+ */
+export function createEvePacketCounter(firstCap = 12, stepCap = 40): EvePacketCounter {
+  const last = new Map<string, number>()
+  return {
+    push(matches: TrafficMatchLike[]): EvePacketDelta[] {
+      const out: EvePacketDelta[] = []
+      for (const match of matches ?? []) {
+        const nodeId = Number(match.nodeId)
+        const ifaceId = String(match.ifaceId ?? '')
+        for (const hit of match.filters ?? []) {
+          if (!hit.uuid) continue
+          const key = `${nodeId}|${ifaceId}|${hit.uuid}`
+          const packets = Math.max(0, Math.floor(Number(hit.packets) || 0))
+          const prev = last.get(key)
+          let delta = 0
+          if (prev === undefined) delta = Math.min(packets, firstCap)
+          else if (packets > prev) delta = Math.min(packets - prev, stepCap)
+          else if (packets < prev) delta = Math.min(packets, firstCap)
+          last.set(key, packets)
+          if (delta > 0) out.push({ hitKey: key, count: delta })
+        }
+      }
+      return out
+    },
+    clear() {
+      last.clear()
+    }
+  }
+}
+
 function nodeRefId(ref: unknown): number {
   const text = String(ref ?? '').trim()
   const m = /^(?:node[_\-]?)?(\d+)$/i.exec(text)
@@ -269,6 +333,8 @@ export function mapTrafficMatches(
           color,
           title,
           packets: Number(hit.packets || 0),
+          ruleUuid: hit.uuid,
+          hitKey: `${ingressNodeId}|${String(match.ifaceId ?? '')}|${hit.uuid}`,
           ...(replyColor ? { replyColor } : {})
         }
         break

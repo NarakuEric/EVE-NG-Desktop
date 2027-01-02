@@ -259,6 +259,11 @@ body.layout-locked .topology-node {
   animation: tf-breathe 1.6s ease-in-out infinite;
 }
 
+/* 虚线样式下代表单个报文的短划线段（一次性沿链路移动，不循环） */
+#traffic-overlay .tf-dash-seg {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
 @keyframes tf-dash-fwd {
   to {
     stroke-dashoffset: -20;

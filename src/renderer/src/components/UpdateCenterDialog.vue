@@ -22,7 +22,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.4.12', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.4.13', buildId: 'dev', builtAt: '' }
 const build = computed<BuildMeta>(() =>
   typeof __BUILD_META__ !== 'undefined' && __BUILD_META__ ? __BUILD_META__ : fallbackBuild
 )
@@ -290,7 +290,7 @@ function openRepo(): void {
           <el-button :icon="Link" :disabled="!update.releaseUrl" @click="openRelease">官方 Release 页面</el-button>
         </div>
         <span class="uc-foot-note">
-          {{ status === 'available' ? installHint : `更新源：${update.source?.githubRepo || 'NarakuEric/EVE-NG-Desktop'} · 仅发布 Windows exe 安装版` }}
+          {{ status === 'available' ? installHint : `更新源：${update.source?.githubRepo || 'NarakuEric/EVE-NG-Desktop'}` }}
         </span>
       </div>
     </template>

@@ -76,7 +76,17 @@ try {
     post({
       type: 'traffic',
       enabled: true,
-      flows: [{ ingressNodeId: 1, ingressIface: 'Gi0/0', egressNodeId: 2, color: '#ef6529' }]
+      pulses: [
+        {
+          id: 'keep',
+          ingressNodeId: 1,
+          ingressIface: 'Gi0/0',
+          egressNodeId: 2,
+          egressIface: 'Gi0/0',
+          color: '#ef6529',
+          phase: 'request'
+        }
+      ]
     })
     post({
       type: 'wireless',
@@ -130,7 +140,7 @@ try {
     result.afterD === result.connD &&
     result.transform === 'translate(0,0)' &&
     result.sameOverlay &&
-    result.dotCount === 2 &&
+    result.dotCount === 1 &&
     result.beforeCx === '132' &&
     result.apCx === '192' &&
     result.apCy === '172' &&
@@ -140,9 +150,11 @@ try {
   const styles = await page.evaluate(async () => {
     const waitFrames = () => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 120))
     const post = (msg) => window.postMessage({ source: 'eve-shell', ...msg }, '*')
-    const flows = [
-      { ingressNodeId: 1, ingressIface: 'Gi0/0', egressNodeId: 2, egressIface: 'Gi0/0', color: '#38bdf8', phase: 'request', packets: 3 },
-      { ingressNodeId: 2, ingressIface: 'Gi0/0', egressNodeId: 1, egressIface: 'Gi0/0', color: '#f83bb8', phase: 'reply', packets: 3 }
+    const makePulses = (style) => [
+      { id: style + '-r1', ingressNodeId: 1, ingressIface: 'Gi0/0', egressNodeId: 2, egressIface: 'Gi0/0', color: '#38bdf8', phase: 'request' },
+      { id: style + '-r2', ingressNodeId: 1, ingressIface: 'Gi0/0', egressNodeId: 2, egressIface: 'Gi0/0', color: '#38bdf8', phase: 'request' },
+      { id: style + '-p1', ingressNodeId: 2, ingressIface: 'Gi0/0', egressNodeId: 1, egressIface: 'Gi0/0', color: '#f83bb8', phase: 'reply' },
+      { id: style + '-p2', ingressNodeId: 2, ingressIface: 'Gi0/0', egressNodeId: 1, egressIface: 'Gi0/0', color: '#f83bb8', phase: 'reply' }
     ]
     const snapshot = () => {
       const svg = document.getElementById('traffic-overlay')
@@ -155,6 +167,8 @@ try {
       })
       const motion = [...svg.querySelectorAll('animateMotion')].map((m) => ({
         dur: m.getAttribute('dur'),
+        repeat: m.getAttribute('repeatCount'),
+        begin: m.getAttribute('begin'),
         rotate: m.getAttribute('rotate'),
         href: m.querySelector('mpath')?.getAttribute('href') || ''
       }))
@@ -164,10 +178,11 @@ try {
         phases: groups.map((g) => g.getAttribute('data-phase')),
         tracks,
         motion,
+        fades: svg.querySelectorAll('animate[attributeName="opacity"]').length,
         comets: svg.querySelectorAll('.tf-meteor').length,
         chevrons: svg.querySelectorAll('.tf-chevron').length,
         envelopes: svg.querySelectorAll('.tf-packet').length,
-        dashes: svg.querySelectorAll('.tf-dash').length,
+        dashes: svg.querySelectorAll('.tf-dash-seg').length,
         packetFills: [...svg.querySelectorAll('.tf-packet-body')].map((el) => ({
           phase: el.parentNode.getAttribute('class'),
           fill: el.getAttribute('fill')
@@ -176,7 +191,9 @@ try {
     }
     const out = {}
     for (const style of ['meteor', 'packet', 'arrow', 'dash']) {
-      post({ type: 'traffic', enabled: true, style, flows })
+      post({ type: 'traffic', enabled: false })
+      await waitFrames()
+      post({ type: 'traffic', enabled: true, style, pulses: makePulses(style) })
       await waitFrames()
       out[style] = snapshot()
     }
@@ -191,18 +208,24 @@ try {
   const dash = styles.dash
   const checks = {
     styles: ['meteor', 'packet', 'arrow', 'dash'].every((id) => styles[id]?.style === id),
-    twoLanes: meteor.groups === 2 && meteor.phases.join(',') === 'request,reply',
+    twoLanes: meteor.groups === 4 && meteor.phases.join(',') === 'request,request,reply,reply',
     requestForward: meteor.tracks[0] && near(meteor.tracks[0].first, 192, 172) && near(meteor.tracks[0].last, 332, 132),
-    replyBackward: meteor.tracks[1] && near(meteor.tracks[1].first, 332, 132) && near(meteor.tracks[1].last, 192, 172),
-    lanesSeparated: meteor.tracks[0].first[1] !== meteor.tracks[1].first[1],
+    replyBackward: meteor.tracks[2] && near(meteor.tracks[2].first, 332, 132) && near(meteor.tracks[2].last, 192, 172),
+    lanesSeparated: meteor.tracks[0].first[1] !== meteor.tracks[2].first[1],
     comets: meteor.comets === 4,
-    meteorMotion: meteor.motion.length === 4 && meteor.motion.every((m) => m.rotate === 'auto' && m.href.startsWith('#tf-track-')),
+    oneShotMotion:
+      meteor.motion.length === 4 &&
+      meteor.motion.every(
+        (m) => m.repeat === '1' && m.rotate === 'auto' && m.href.startsWith('#tf-pulse-')
+      ),
+    staggered: parseFloat(meteor.motion[1].begin) > parseFloat(meteor.motion[0].begin),
+    fades: ['meteor', 'packet', 'arrow', 'dash'].every((id) => styles[id].fades === 4),
     envelopes: packet.envelopes === 4,
     packetColors:
       packet.packetFills.filter((p) => p.phase.includes('tf-request')).every((p) => p.fill === '#38bdf8') &&
       packet.packetFills.filter((p) => p.phase.includes('tf-reply')).every((p) => p.fill === '#ffffff'),
-    chevrons: arrow.chevrons === 6,
-    dashes: dash.dashes === 2
+    chevrons: arrow.chevrons === 4,
+    dashes: dash.dashes === 4
   }
   const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k)
   if (failed.length) throw new Error(`流量样式断言失败：${failed.join(', ')} :: ${JSON.stringify(styles)}`)

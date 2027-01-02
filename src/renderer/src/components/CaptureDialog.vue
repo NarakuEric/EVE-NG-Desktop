@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Bottom, Close, Delete, Download, Minus, QuestionFilled, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Close, Delete, Download, Minus, QuestionFilled, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { useUiStore } from '@/stores/ui'
 import { useCapsuleStore } from '@/stores/capsule'
 import { useTrafficStore } from '@/stores/traffic'
@@ -807,7 +807,7 @@ const previewLabel = computed(() => {
             class="capx-min"
             text
             circle
-            :icon="standalone ? Bottom : Minus"
+            :icon="Minus"
             title="缩小到右下角胶囊（捕获继续）"
             @click="minimizeCapture"
           />

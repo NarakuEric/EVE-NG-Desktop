@@ -23,8 +23,14 @@ const ui = useUiStore()
 const appearance = useAppearanceStore()
 const session = useSessionStore()
 const traffic = useTrafficStore()
-/** 图例颜色取自流量过滤规则（无已启用规则时为 null，图例隐藏） */
-const flowLegend = computed(() => traffic.legend)
+/** 底栏规则图例：取自已启用规则（每条规则显示名称与去程 / 回程双色） */
+const ruleLegends = computed(() => traffic.ruleLegends)
+/** 底栏最多直接展示 2 条规则，其余折叠为 +N，避免规则很多时撑爆底栏 */
+const visibleRuleLegends = computed(() => ruleLegends.value.slice(0, 2))
+const hiddenRuleLegends = computed(() => ruleLegends.value.slice(2))
+const hiddenRuleText = computed(() =>
+  hiddenRuleLegends.value.map((rule) => `${rule.name}：去程 ${rule.request} / 回程 ${rule.reply}`).join('\n')
+)
 /** 流量开关：未配置过滤规则时提示先配置规则 */
 function toggleTraffic(): void {
   if (!traffic.enabled && !traffic.hasRules) {
@@ -32,7 +38,7 @@ function toggleTraffic(): void {
   }
   void traffic.toggle()
 }
-/** 流量重绘节流：多条命中 / 逐包抓包时合并为一次覆盖层重建，避免动画每包重启造成闪烁 */
+/** 流量重绘节流：多条命中 / 逐包抓包时合并为一次覆盖层同步；内核按脉冲 id 去重，每个报文只播放一次 */
 let trafficPostTimer: ReturnType<typeof setTimeout> | null = null
 function schedulePostTraffic(): void {
   if (trafficPostTimer) return
@@ -140,7 +146,13 @@ function postTheme(): void {
 }
 
 function postTraffic(): void {
-  post({ type: 'traffic', enabled: traffic.enabled, flows: traffic.flows, style: traffic.style })
+  post({
+    type: 'traffic',
+    enabled: traffic.enabled,
+    flows: traffic.flows,
+    pulses: traffic.pulses,
+    style: traffic.style
+  })
 }
 
 function postWireless(): void {
@@ -494,7 +506,7 @@ defineExpose({ fit })
         class="tool-btn"
         :class="{ active: traffic.enabled }"
         :icon="Share"
-        title="线缆流量：先在「更多 → 流量过滤规则」配置并启用规则；开启报文捕获时按真实报文逐包判定（报文持续则常亮、停止即熄灭），否则按规则的高亮时长保持。去程用规则色、回程用回程色；动画样式在「外观与字体」中切换"
+        title="线缆流量：按真实报文逐个显示（发几个包就飞几个，不循环播放）。需先在「更多 → 流量过滤规则」配置并启用规则；开启报文捕获时由抓包逐包驱动，否则由 EVE 流量洞察的累计计数增量驱动。去程用规则色、回程用回程色；动画样式在「外观与字体」中切换"
         @click="toggleTraffic"
       >
         流量
@@ -506,13 +518,20 @@ defineExpose({ fit })
       <span class="legend-item"><i class="status-dot st-2"></i>运行中</span>
       <span class="legend-item"><i class="status-dot st-1"></i>启动中</span>
       <span class="legend-item"><i class="status-dot"></i>已停止</span>
-      <template v-if="traffic.enabled && flowLegend">
+      <template v-if="traffic.enabled && ruleLegends.length">
         <span class="legend-sep" aria-hidden="true"></span>
-        <span class="legend-item flow-item" title="去程：发出的请求报文方向（过滤规则颜色）">
-          <i class="flow-dot flow-req" :style="{ background: flowLegend?.request || '#38bdf8' }"></i>去程（发包）
+        <span
+          v-for="rule in visibleRuleLegends"
+          :key="rule.uuid"
+          class="legend-item flow-rule"
+          :title="`${rule.name}（${rule.expr || '规则'}）\n圆点：去程（发包） ${rule.request}\n菱形：回程（回包） ${rule.reply}`"
+        >
+          <i class="flow-dot flow-req" :style="{ background: rule.request }"></i>
+          <i class="flow-dot flow-rep" :style="{ background: rule.reply }"></i>
+          <span class="flow-name">{{ rule.name }}</span>
         </span>
-        <span class="legend-item flow-item" title="回程：返回的应答报文方向（规则自定义回程色，默认自动取对比色）">
-          <i class="flow-dot flow-rep" :style="{ background: flowLegend?.reply || '#fb7185' }"></i>回程（回包）
+        <span v-if="hiddenRuleLegends.length" class="legend-item flow-more" :title="hiddenRuleText">
+          +{{ hiddenRuleLegends.length }} 条
         </span>
       </template>
     </div>
@@ -721,6 +740,8 @@ defineExpose({ fit })
   border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
   backdrop-filter: blur(6px);
+  max-width: calc(100% - 28px);
+  overflow: hidden;
   font-size: 11.5px;
   color: var(--text-2);
   white-space: nowrap;
@@ -729,12 +750,14 @@ defineExpose({ fit })
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    flex: none;
   }
 
   .legend-sep {
     width: 1px;
     height: 12px;
     background: var(--line-strong);
+    flex: none;
   }
 
   .flow-dot {
@@ -743,6 +766,27 @@ defineExpose({ fit })
     height: 8px;
     border-radius: 50%;
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+    flex: none;
+  }
+
+  .flow-rule {
+    gap: 4px;
+
+    .flow-rep {
+      margin-right: 3px;
+    }
+  }
+
+  .flow-name {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .flow-more {
+    color: var(--text-3);
+    cursor: default;
   }
 
   .flow-rep {

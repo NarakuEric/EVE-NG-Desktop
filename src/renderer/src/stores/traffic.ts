@@ -3,6 +3,7 @@ import {
   annotateTrafficPhases,
   CAPTURE_PACKET_IDLE_MS,
   classifyPacketPhase,
+  createEvePacketCounter,
   createPacketFlowTracker,
   createTrafficActivityTracker,
   mapTrafficMatches,
@@ -10,7 +11,8 @@ import {
   replyColorOf,
   type TrafficFlow,
   type TrafficFlowStyle,
-  type TrafficMatchLike
+  type TrafficMatchLike,
+  type TrafficPulse
 } from '@shared/traffic-map'
 import type { ParsedPacket } from '@shared/packet-core'
 import type { EveTopoLink, TrafficFilterInfo } from '@shared/types'
@@ -29,6 +31,17 @@ let matchSignature = ''
 /** 抓包驱动的逐包流向：报文持续到达就一直保持，停止后超过空闲窗口立即熄灭 */
 const packetFlows = createPacketFlowTracker<TrafficFlow>(CAPTURE_PACKET_IDLE_MS)
 let packetExpiryTimer: ReturnType<typeof setTimeout> | null = null
+/** EVE 累计命中计数差分器：只把计数增长的部分当作新发送的报文 */
+const eveCounter = createEvePacketCounter(12, 40)
+/** 最近由抓包驱动过的链路（linkPairKey → 最近时间），该链路上不再重复生成 EVE 脉冲 */
+const recentCaptureLinks = new Map<string, number>()
+let pulseSeq = 0
+const PULSE_KEEP_MS = 8000
+const PULSE_MAX = 240
+
+function linkPairKey(a: number, b: number): string {
+  return a > 0 && b > 0 ? [Math.min(a, b), Math.max(a, b)].join('-') : `0-${Math.max(a, b)}`
+}
 
 type ReplyColorStore = Record<string, Record<string, string>>
 
@@ -164,6 +177,8 @@ interface TrafficState {
   /** 各规则自定义的回程颜色（uuid → #hex），未设置时按规则色自动取对比色 */
   replyColors: Record<string, string>
   ifaceNames: Record<number, Record<string, string>>
+  /** 待内核播放的逐包流动画队列（每个真实报文一个） */
+  pulses: TrafficPulse[]
   version: number
 }
 
@@ -221,6 +236,7 @@ export const useTrafficStore = defineStore('traffic', {
     filterColors: {},
     replyColors: {},
     ifaceNames: {},
+    pulses: [],
     version: 0
   }),
   getters: {
@@ -228,19 +244,19 @@ export const useTrafficStore = defineStore('traffic', {
     hasRules(state): boolean {
       return state.filters.some((f) => Number(f.enabled) !== 0)
     },
-    /** 画布图例：存在已启用规则时返回去程 / 回程的实际颜色，否则返回 null 隐藏图例 */
-    legend(): { request: string; reply: string } | null {
-      const enabled = this.filters.filter((f) => Number(f.enabled) !== 0)
-      if (!enabled.length) return null
-      const flows = this.flows
-      const requestFlow = flows.find((f) => f.phase !== 'reply')
-      const replyFlow = flows.find((f) => f.phase === 'reply')
-      const first = enabled[0]
-      const baseColor = first.color || '#38bdf8'
-      return {
-        request: requestFlow?.color || baseColor,
-        reply: replyFlow?.color || this.replyColors[first.uuid] || replyColorOf(baseColor)
-      }
+    /** 底栏图例：每条已启用规则显示名称与去程 / 回程颜色（无规则时为空，图例隐藏） */
+    ruleLegends(state): { uuid: string; name: string; request: string; reply: string; expr: string }[] {
+      const enabled = state.filters.filter((f) => Number(f.enabled) !== 0)
+      return enabled.map((rule) => {
+        const base = rule.color || '#38bdf8'
+        return {
+          uuid: rule.uuid,
+          name: (rule.title || rule.expr || '未命名规则').trim(),
+          expr: (rule.expr || '').trim(),
+          request: base,
+          reply: state.replyColors[rule.uuid] || replyColorOf(base)
+        }
+      })
     },
     flows(state): TrafficFlow[] {
       // 依赖 version：抓包逐包刷新 / 过期清理只通过 version 通知重算
@@ -316,6 +332,40 @@ export const useTrafficStore = defineStore('traffic', {
         this.schedulePacketExpiry()
       }, delay)
     },
+    /** 追加一个报文的流动画（一个真实报文对应一个动画，不做循环） */
+    addPulse(input: Omit<TrafficPulse, 'id' | 'at'>, fromCapture = false): void {
+      const now = Date.now()
+      const kept = this.pulses.filter((item) => now - item.at < PULSE_KEEP_MS)
+      kept.push({ ...input, id: `p${++pulseSeq}`, at: now })
+      this.pulses = kept.length > PULSE_MAX ? kept.slice(kept.length - PULSE_MAX) : kept
+      if (fromCapture && input.ingressNodeId > 0 && input.egressNodeId > 0) {
+        recentCaptureLinks.set(linkPairKey(input.ingressNodeId, input.egressNodeId), now)
+      }
+      this.version += 1
+    },
+    /** 把 EVE 命中的新增报文数转换为逐个流动画；已由抓包驱动过的链路跳过，避免重复 */
+    emitEvePulses(deltas: { hitKey: string; count: number }[]): void {
+      if (!this.enabled || !this.hasRules) return
+      const now = Date.now()
+      const eveFlows = this.flows.filter((flow) => flow.hitKey)
+      for (const delta of deltas) {
+        const flow = eveFlows.find((item) => item.hitKey === delta.hitKey)
+        if (!flow) continue
+        const capturedAt = recentCaptureLinks.get(linkPairKey(flow.ingressNodeId, flow.egressNodeId)) ?? 0
+        if (now - capturedAt < 6000) continue
+        for (let i = 0; i < delta.count; i++) {
+          this.addPulse({
+            ingressNodeId: flow.ingressNodeId,
+            ingressIface: flow.ingressIface,
+            egressNodeId: flow.egressNodeId,
+            egressIface: flow.egressIface,
+            color: flow.color,
+            phase: flow.phase === 'reply' ? 'reply' : 'request',
+            ruleUuid: flow.ruleUuid
+          })
+        }
+      }
+    },
     /** 处理 EVE /traffic-ws 推送：只接受当前已启用规则的命中，并按规则 timeout 续期流光 */
     applyEveMatches(matches: TrafficMatchLike[]): void {
       const allowed = new Map<string, number>()
@@ -329,11 +379,14 @@ export const useTrafficStore = defineStore('traffic', {
           .map((hit) => ({ ...hit, timeout: allowed.get(hit.uuid) || undefined }))
         if (filters.length) rows.push({ nodeId: match.nodeId, ifaceId: match.ifaceId, filters })
       }
+      // 本帧各命中项相比上一帧新增的报文数（EVE 计数为累计值）
+      const eveDeltas = rows.length ? eveCounter.push(rows) : []
       // 规则被删除 / 停用或 EVE 推送空命中：立即清空流光，不再等待过期计时
       if (!rows.length) {
         const had = this.matches.length > 0 || matchTracker.active().length > 0
         stopMatchExpiry()
         matchTracker.clear()
+        eveCounter.clear()
         matchSignature = ''
         firstSeen.clear()
         if (had) {
@@ -350,6 +403,8 @@ export const useTrafficStore = defineStore('traffic', {
         this.matches = active
         this.version += 1
       }
+      // 稍等片刻再生成：同一报文的抓包脉冲通常先到，已由抓包驱动的链路不再重复显示
+      if (eveDeltas.length) window.setTimeout(() => this.emitEvePulses(eveDeltas), 250)
       this.scheduleMatchExpiry()
     },
     /** 应用内抓包每收到一帧即调用，驱动对应线缆的流向动画 */
@@ -423,6 +478,19 @@ export const useTrafficStore = defineStore('traffic', {
         now
       )
       this.schedulePacketExpiry()
+      // 一包一动画：该报文立即沿链路飞行一次
+      this.addPulse(
+        {
+          ingressNodeId,
+          ingressIface,
+          egressNodeId,
+          egressIface,
+          color,
+          phase,
+          ruleUuid: rule?.uuid
+        },
+        true
+      )
       this.version += 1
     },
     async sync(): Promise<void> {
@@ -438,6 +506,9 @@ export const useTrafficStore = defineStore('traffic', {
       firstSeen.clear()
       this.matches = []
       packetFlows.clear()
+      this.pulses = []
+      eveCounter.clear()
+      recentCaptureLinks.clear()
       this.version += 1
       const workspace = useWorkspaceStore()
       const labPath = workspace.labPath
@@ -525,6 +596,9 @@ export const useTrafficStore = defineStore('traffic', {
       this.filterColors = {}
       this.replyColors = {}
       this.matches = []
+      this.pulses = []
+      eveCounter.clear()
+      recentCaptureLinks.clear()
       void window.eve.traffic.stop().catch(() => undefined)
     }
   }
