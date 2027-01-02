@@ -13,6 +13,7 @@ import type {
   DetachedConsoleTab,
   EveInterface,
   EveStatusData,
+  EveUser,
   LocalTopologyPicture,
   LoginPayload,
   NodeAction,
@@ -50,6 +51,7 @@ import {
 
 const eve = new EveClient()
 let mainWindow: BrowserWindow | null = null
+let lastAuthState: { user: EveUser; status: EveStatusData } = { user: null as unknown as EveUser, status: {} as EveStatusData }
 const consoles = new ConsoleManager()
 const vncBridges = new VncBridgeManager()
 const sessionBridges = new Map<string, string>()
@@ -58,10 +60,61 @@ const sessionProxies = new Map<string, string>()
 const traffic = new TrafficManager()
 const captureStreams = new CaptureStreamManager(eve)
 
-// 独立窗口控制台：单个无边框窗口 + 多标签（之后打开的独立控制台都会加入这个窗口）
-let detachedWindow: BrowserWindow | null = null
-let detachedOwnerId = 0
-const detachedTabs: DetachedConsoleTab[] = []
+// 实验级隔离：每个打开的实验拥有独立工作区窗口、控制台窗口、报文捕获窗口、流量与胶囊
+interface CaptureWindowEntry {
+  key: string
+  label: string
+  win: BrowserWindow
+  opts: CaptureWindowOpenOpts
+  init: CaptureWindowInit
+  labPath: string
+}
+interface LabConsoleState {
+  win: BrowserWindow | null
+  ownerId: number
+  tabs: DetachedConsoleTab[]
+}
+interface LabGroup {
+  labPath: string
+  win: BrowserWindow | null
+  console: LabConsoleState
+  captures: Map<string, CaptureWindowEntry>
+  workspace: { labPath: string; snapshot: unknown }
+  trafficEnabled: boolean
+}
+const labGroups = new Map<string, LabGroup>()
+
+function labKey(labPath: string): string {
+  return String(labPath ?? '').replace(/\/+$/, '').toLowerCase()
+}
+
+function ensureGroup(labPath: string): LabGroup {
+  const key = labKey(labPath)
+  let group = labGroups.get(key)
+  if (!group) {
+    group = {
+      labPath: String(labPath ?? ''),
+      win: null,
+      console: { win: null, ownerId: 0, tabs: [] },
+      captures: new Map(),
+      workspace: { labPath: '', snapshot: null },
+      trafficEnabled: false
+    }
+    labGroups.set(key, group)
+  }
+  return group
+}
+
+function groupOfSender(sender: Electron.WebContents): LabGroup | undefined {
+  for (const group of labGroups.values()) {
+    if (group.win && !group.win.isDestroyed() && group.win.webContents.id === sender.id) return group
+    if (group.console.win && !group.console.win.isDestroyed() && group.console.win.webContents.id === sender.id) return group
+    for (const entry of group.captures.values()) {
+      if (!entry.win.isDestroyed() && entry.win.webContents.id === sender.id) return group
+    }
+  }
+  return undefined
+}
 
 function preloadPath(): string {
   return join(__dirname, '../preload/index.js')
@@ -73,8 +126,39 @@ function sendToMainWindow(channel: string, ...args: unknown[]): void {
   mainWindow.webContents.send(channel, ...args)
 }
 
-function rendererLocation(mode: string): { url?: string; query?: Record<string, string> } {
-  const query: Record<string, string> = { mode }
+function sendToLab(group: LabGroup, channel: string, ...args: unknown[]): void {
+  if (group.win && !group.win.isDestroyed() && !group.win.webContents.isDestroyed()) {
+    group.win.webContents.send(channel, ...args)
+  }
+}
+
+function sendToLabWindows(group: LabGroup, channel: string, ...args: unknown[]): void {
+  sendToLab(group, channel, ...args)
+  if (group.console.win && !group.console.win.isDestroyed() && !group.console.win.webContents.isDestroyed()) {
+    group.console.win.webContents.send(channel, ...args)
+  }
+  for (const entry of group.captures.values()) {
+    if (!entry.win.isDestroyed() && !entry.win.webContents.isDestroyed()) {
+      entry.win.webContents.send(channel, ...args)
+    }
+  }
+}
+
+function openedLabPaths(): string[] {
+  return [...labGroups.values()]
+    .filter((g) => g.win && !g.win.isDestroyed())
+    .map((g) => g.labPath)
+}
+
+function notifyLabListChanged(): void {
+  sendToMainWindow('lab:list-changed', openedLabPaths())
+}
+
+function rendererLocation(
+  mode: string,
+  extra: Record<string, string> = {}
+): { url?: string; query?: Record<string, string> } {
+  const query: Record<string, string> = { mode, ...extra }
   if (process.env.ELECTRON_RENDERER_URL) {
     const u = new URL(process.env.ELECTRON_RENDERER_URL)
     for (const [key, value] of Object.entries(query)) u.searchParams.set(key, value)
@@ -83,20 +167,111 @@ function rendererLocation(mode: string): { url?: string; query?: Record<string, 
   return { query }
 }
 
-function detachedRendererLocation(): { url?: string; query?: Record<string, string> } {
-  return rendererLocation('console')
+function closeLabDependents(group: LabGroup): void {
+  const con = group.console
+  if (con.win && !con.win.isDestroyed()) con.win.close()
+  for (const entry of [...group.captures.values()]) {
+    if (!entry.win.isDestroyed()) entry.win.close()
+  }
+  group.captures.clear()
 }
 
-function sendDetachedTabs(focusTabId?: string | null): void {
-  if (!detachedWindow || detachedWindow.isDestroyed() || detachedWindow.webContents.isDestroyed()) return
-  detachedWindow.webContents.send('window-console:tabs', {
-    tabs: detachedTabs.map((tab) => ({ ...tab })),
+/** 打开 / 激活某个实验的独立工作区窗口；与侧边栏实验库完全隔离 */
+function ensureLabWindow(labPathInput: string): BrowserWindow {
+  const labPath = String(labPathInput ?? '')
+  const group = ensureGroup(labPath)
+  if (group.win && !group.win.isDestroyed()) {
+    if (group.win.isMinimized()) group.win.restore()
+    group.win.show()
+    group.win.focus()
+    group.win.moveTop()
+    return group.win
+  }
+  const name = labPath.split('/').filter(Boolean).pop()?.replace(/\.unl$/i, '') || '实验'
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 640,
+    show: false,
+    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
+    title: `${name} · EVE-NG Desktop`,
+    backgroundColor: '#0b1526',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: preloadPath(),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  })
+  group.win = win
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) win.show()
+  })
+  win.on('focus', () => {
+    if (!win.isDestroyed()) win.moveTop()
+  })
+  win.webContents.on('did-finish-load', () => {
+    if (group.win === win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('traffic:enabled', group.trafficEnabled)
+    }
+  })
+  win.on('closed', () => {
+    traffic.stop(labKey(group.labPath))
+    if (group.win === win) group.win = null
+    closeLabDependents(group)
+    labGroups.delete(labKey(group.labPath))
+    notifyLabListChanged()
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    try {
+      const current = new URL(win.webContents.getURL() || 'file:///')
+      const next = new URL(url)
+      if (next.origin !== current.origin) event.preventDefault()
+    } catch {
+      event.preventDefault()
+    }
+  })
+  const loc = rendererLocation('lab', { lab: labPath })
+  if (loc.url) {
+    void win.loadURL(loc.url)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query ?? {} })
+  }
+  notifyLabListChanged()
+  return win
+}
+
+function closeLabWindow(labPath: string): void {
+  const group = labGroups.get(labKey(labPath))
+  if (group?.win && !group.win.isDestroyed()) group.win.close()
+}
+
+function sendDetachedTabs(group: LabGroup, focusTabId?: string | null): void {
+  const win = group.console.win
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+  win.webContents.send('window-console:tabs', {
+    tabs: group.console.tabs.map((tab) => ({ ...tab })),
     focusTabId: focusTabId ?? null
   })
 }
 
-function ensureDetachedWindow(): BrowserWindow {
-  if (detachedWindow && !detachedWindow.isDestroyed()) return detachedWindow
+function ensureDetachedWindow(group: LabGroup): BrowserWindow {
+  const con = group.console
+  if (con.win && !con.win.isDestroyed()) return con.win
+  const parent =
+    group.win && !group.win.isDestroyed()
+      ? group.win
+      : mainWindow && !mainWindow.isDestroyed()
+        ? mainWindow
+        : undefined
   const win = new BrowserWindow({
     width: 980,
     height: 660,
@@ -104,7 +279,7 @@ function ensureDetachedWindow(): BrowserWindow {
     minHeight: 320,
     frame: false,
     show: false,
-    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    parent,
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#0b1526',
     title: '窗口控制台 · EVE-NG Desktop',
@@ -116,28 +291,27 @@ function ensureDetachedWindow(): BrowserWindow {
       spellcheck: false
     }
   })
-  detachedWindow = win
+  con.win = win
   const ownerId = win.webContents.id
-  detachedOwnerId = ownerId
+  con.ownerId = ownerId
 
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) win.show()
   })
-  // 浮动窗口被激活时显式抬到 Z 序顶层，保证多个子窗口之间可互相覆盖
   win.on('focus', () => {
     if (!win.isDestroyed()) win.moveTop()
   })
   win.webContents.on('did-finish-load', () => {
-    if (detachedWindow === win && !win.isDestroyed() && !win.webContents.isDestroyed()) sendDetachedTabs()
+    if (con.win === win && !win.isDestroyed() && !win.webContents.isDestroyed()) sendDetachedTabs(group)
   })
   win.on('closed', () => {
     consoles.disposeOwner(ownerId)
-    if (detachedWindow === win) {
-      detachedWindow = null
-      detachedTabs.length = 0
-      detachedOwnerId = 0
-      sendToMainWindow('capsule:remove', 'console')
+    if (con.win === win) {
+      con.win = null
+      con.tabs.length = 0
+      con.ownerId = 0
     }
+    sendToLab(group, 'capsule:remove', 'console')
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => {
@@ -150,26 +324,15 @@ function ensureDetachedWindow(): BrowserWindow {
     }
   })
 
-  const loc = detachedRendererLocation()
+  const loc = rendererLocation('console', { lab: group.labPath })
   if (loc.url) {
     void win.loadURL(loc.url)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query })
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query ?? {} })
   }
+  sendToLab(group, 'capsule:remove', 'console')
   return win
 }
-
-// 抓包独立窗口：按节点 / 会话支持多个窗口同时抓包，可跨双屏自由移动
-interface CaptureWindowEntry {
-  key: string
-  label: string
-  win: BrowserWindow
-  opts: CaptureWindowOpenOpts
-  init: CaptureWindowInit
-}
-const captureWindows = new Map<string, CaptureWindowEntry>()
-let sharedWorkspace: { labPath: string; snapshot: unknown } = { labPath: '', snapshot: null }
-let sharedTrafficEnabled = false
 
 function captureBoundsFile(): string {
   return join(app.getPath('userData'), 'capture-window-bounds.json')
@@ -210,16 +373,14 @@ function captureCapsuleId(key: string): string {
 }
 
 function captureEntryOf(webContents: Electron.WebContents): CaptureWindowEntry | undefined {
-  for (const entry of captureWindows.values()) {
-    if (!entry.win.isDestroyed() && entry.win.webContents.id === webContents.id) return entry
+  for (const group of labGroups.values()) {
+    for (const entry of group.captures.values()) {
+      if (!entry.win.isDestroyed() && entry.win.webContents.id === webContents.id) return entry
+    }
   }
   return undefined
 }
 
-/**
- * 级联位置：从 (x, y) 出发，与已占用窗口左上角过近（差值 < 48px）时依次错开 44px，
- * 并限制在工作区内，避免多个窗口完全重叠看起来像「只能开一个」。
- */
 function cascadeBounds(
   x: number,
   y: number,
@@ -243,29 +404,23 @@ function cascadeBounds(
   return { x, y, width, height }
 }
 
-/**
- * 新报文捕获窗口的初始位置：沿用上次窗口尺寸，并相对所有未关闭的捕获窗口错开。
- * 注意：缩小到胶囊的窗口只是 hide，同样算「已占用」；否则新窗口会落在隐藏窗口的原位置，
- * 之后从胶囊还原时两个窗口完全重叠，看起来就像只能开一个。
- */
-function nextCaptureBounds(): Electron.Rectangle {
+function nextCaptureBounds(group: LabGroup): Electron.Rectangle {
   const saved = readCaptureBounds()
   const area = screen.getPrimaryDisplay().workArea
   const width = Math.max(760, Math.min(saved?.width ?? 1240, Math.max(760, area.width - 24)))
   const height = Math.max(460, Math.min(saved?.height ?? 760, Math.max(460, area.height - 24)))
   const x = saved?.x ?? Math.round(area.x + (area.width - width) / 2)
   const y = saved?.y ?? Math.round(area.y + (area.height - height) / 2)
-  const occupied = [...captureWindows.values()]
+  const occupied = [...group.captures.values()]
     .filter((entry) => !entry.win.isDestroyed())
     .map((entry) => entry.win.getBounds())
   return cascadeBounds(x, y, width, height, occupied, area)
 }
 
-/** 还原/聚焦捕获窗口时，若与其它可见捕获窗口几乎重合则自动错开，保证多个窗口能同时看到 */
-function separateCaptureWindow(win: BrowserWindow): void {
+function separateCaptureWindow(win: BrowserWindow, group: LabGroup): void {
   if (win.isDestroyed()) return
   const bounds = win.getBounds()
-  const occupied = [...captureWindows.values()]
+  const occupied = [...group.captures.values()]
     .filter((entry) => entry.win !== win && !entry.win.isDestroyed() && entry.win.isVisible())
     .map((entry) => entry.win.getBounds())
   if (!occupied.some((b) => Math.abs(b.x - bounds.x) < 48 && Math.abs(b.y - bounds.y) < 48)) return
@@ -276,12 +431,12 @@ function separateCaptureWindow(win: BrowserWindow): void {
   saveCaptureBounds(win)
 }
 
-function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEntry {
+function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}, group: LabGroup): CaptureWindowEntry {
   const key = String(opts.key || (opts.nodeId ? `node:${opts.nodeId}` : 'general'))
-  const existing = captureWindows.get(key)
+  const existing = group.captures.get(key)
   if (existing && !existing.win.isDestroyed()) {
     if (existing.win.isMinimized()) existing.win.restore()
-    separateCaptureWindow(existing.win)
+    separateCaptureWindow(existing.win, group)
     existing.win.show()
     existing.win.focus()
     existing.opts = opts
@@ -292,18 +447,24 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
       presetIfaceId: opts.ifaceId ?? null
     }
     existing.win.webContents.send('capture-window:init', existing.init)
-    sendToMainWindow('capsule:remove', captureCapsuleId(key))
+    sendToLab(group, 'capsule:remove', captureCapsuleId(key))
     return existing
   }
-  const bounds = nextCaptureBounds()
+  const bounds = nextCaptureBounds(group)
   const label = String(opts.label || (opts.nodeName ? opts.nodeName : '通用'))
+  const parent =
+    group.win && !group.win.isDestroyed()
+      ? group.win
+      : mainWindow && !mainWindow.isDestroyed()
+        ? mainWindow
+        : undefined
   const win = new BrowserWindow({
     ...bounds,
     minWidth: 760,
     minHeight: 460,
     frame: false,
     show: false,
-    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    parent,
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#0e1a2b',
     title: `报文捕获 · ${label} · EVE-NG Desktop`,
@@ -320,30 +481,30 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
     label,
     win,
     opts,
-    init: { key, label, presetNodeId: opts.nodeId ?? null, presetIfaceId: opts.ifaceId ?? null }
+    init: { key, label, presetNodeId: opts.nodeId ?? null, presetIfaceId: opts.ifaceId ?? null },
+    labPath: group.labPath
   }
-  captureWindows.set(key, entry)
+  group.captures.set(key, entry)
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) {
       win.show()
       win.focus()
     }
   })
-  // 浮动窗口被激活时显式抬到 Z 序顶层，保证多个子窗口之间可互相覆盖
   win.on('focus', () => {
     if (!win.isDestroyed()) win.moveTop()
   })
   win.webContents.on('did-finish-load', () => {
-    if (captureWindows.get(key) !== entry || win.isDestroyed() || win.webContents.isDestroyed()) return
-    win.webContents.send('workspace:sync', sharedWorkspace)
-    win.webContents.send('traffic:enabled', sharedTrafficEnabled)
+    if (group.captures.get(key) !== entry || win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send('workspace:sync', group.workspace)
+    win.webContents.send('traffic:enabled', group.trafficEnabled)
     win.webContents.send('capture-window:init', entry.init)
   })
   win.on('moved', () => saveCaptureBounds(win))
   win.on('resized', () => saveCaptureBounds(win))
   win.on('closed', () => {
-    if (captureWindows.get(key) === entry) captureWindows.delete(key)
-    sendToMainWindow('capsule:remove', captureCapsuleId(key))
+    if (group.captures.get(key) === entry) group.captures.delete(key)
+    sendToLab(group, 'capsule:remove', captureCapsuleId(key))
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => {
@@ -355,27 +516,23 @@ function ensureCaptureWindow(opts: CaptureWindowOpenOpts = {}): CaptureWindowEnt
       event.preventDefault()
     }
   })
-  const loc = rendererLocation('capture')
-  const url = loc.url ? new URL(loc.url) : null
-  if (url) url.searchParams.set('cid', key)
-  const query = loc.query ? { ...loc.query, cid: key } : { cid: key }
-  if (url) {
-    void win.loadURL(url.toString())
+  const loc = rendererLocation('capture', { cid: key, lab: group.labPath })
+  if (loc.url) {
+    void win.loadURL(loc.url)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query: loc.query ?? {} })
   }
-  sendToMainWindow('capsule:remove', captureCapsuleId(key))
+  sendToLab(group, 'capsule:remove', captureCapsuleId(key))
   return entry
 }
 
-/** 把节点控制台加入「独立窗口控制台」：同一节点已打开则聚焦已有标签，否则新增标签并复用窗口 */
-function openDetachedConsole(target: ConsoleTarget): ApiResult<boolean> {
-  const existing = detachedTabs.find(
-    (tab) => tab.nodeId === target.nodeId && tab.url === target.url
-  )
-  const win = ensureDetachedWindow()
+/** 把节点控制台加入该实验专属的「独立窗口控制台」 */
+function openDetachedConsole(target: ConsoleTarget, group: LabGroup): ApiResult<boolean> {
+  const tabs = group.console.tabs
+  const existing = tabs.find((tab) => tab.nodeId === target.nodeId && tab.url === target.url)
+  const win = ensureDetachedWindow(group)
   if (existing) {
-    sendDetachedTabs(existing.tabId)
+    sendDetachedTabs(group, existing.tabId)
   } else {
     const tab: DetachedConsoleTab = {
       tabId: randomUUID(),
@@ -388,8 +545,8 @@ function openDetachedConsole(target: ConsoleTarget): ApiResult<boolean> {
       consoleType: target.consoleType,
       eveHost: target.eveHost
     }
-    detachedTabs.push(tab)
-    sendDetachedTabs(tab.tabId)
+    tabs.push(tab)
+    sendDetachedTabs(group, tab.tabId)
   }
   if (win.isMinimized()) win.restore()
   if (!win.isVisible()) win.show()
@@ -473,18 +630,41 @@ function registerIpc(): void {
 
     const status = await eve.getStatus()
     saveProfile({ url, username, password: remember ? password : '', remember, consoleMode })
+    lastAuthState = {
+      user: login.data,
+      status: status.ok ? status.data : ({} as EveStatusData)
+    }
     return {
       ok: true,
-      data: {
-        user: login.data,
-        status: status.ok ? status.data : ({} as EveStatusData)
-      }
+      data: { ...lastAuthState }
     }
   })
 
+  // 让实验独立工作区窗口恢复主进程已建立的登录态
+  ipcMain.handle('session:state', () => ({
+    loggedIn: eve.connected,
+    ...lastAuthState
+  }))
+
   ipcMain.handle('auth:logout', async () => {
     traffic.stop()
+    for (const group of [...labGroups.values()]) closeLabWindow(group.labPath)
     await eve.logout()
+  })
+
+  // 实验级隔离：侧边栏只负责打开 / 激活实验专属窗口组
+  ipcMain.handle('lab-window:open', (_event, labPath: string) => {
+    ensureLabWindow(String(labPath ?? ''))
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('lab-window:list', () => openedLabPaths())
+  ipcMain.handle('lab-window:activate', (_event, labPath: string) => {
+    ensureLabWindow(String(labPath ?? ''))
+    return { ok: true, data: true }
+  })
+  ipcMain.handle('lab-window:close', (_event, labPath: string) => {
+    closeLabWindow(String(labPath ?? ''))
+    return { ok: true, data: true }
   })
 
   ipcMain.handle('eve:system-status', () => eve.getStatus())
@@ -603,11 +783,14 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('traffic:start', (event, opts?: { labId?: string }) => {
-    traffic.start(eve, event.sender, String(opts?.labId ?? ''), eve.getTenantId())
+    const group = groupOfSender(event.sender)
+    const key = group ? labKey(group.labPath) : 'main'
+    traffic.start(eve, event.sender, key, String(opts?.labId ?? ''), eve.getTenantId())
     return { ok: true, data: true }
   })
-  ipcMain.handle('traffic:stop', () => {
-    traffic.stop()
+  ipcMain.handle('traffic:stop', (event) => {
+    const group = groupOfSender(event.sender)
+    traffic.stop(group ? labKey(group.labPath) : 'main')
     return { ok: true, data: true }
   })
   ipcMain.handle('traffic:filters', (_event, labPath: string) => eve.getLabFilters(String(labPath ?? '')))
@@ -650,14 +833,16 @@ function registerIpc(): void {
   ipcMain.handle('startup-configs:apply-all', (_event, labPath: string, key: string) =>
     eve.applyConfigSetAll(String(labPath ?? ''), String(key ?? '1'))
   )
-  ipcMain.handle('traffic:is-enabled', () => sharedTrafficEnabled)
+  ipcMain.handle('traffic:is-enabled', (event) => {
+    const group = groupOfSender(event.sender)
+    return group ? group.trafficEnabled : false
+  })
   ipcMain.handle('traffic:set-enabled', (event, enabled: boolean) => {
-    sharedTrafficEnabled = Boolean(enabled)
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (win.isDestroyed() || win.webContents.id === event.sender.id) continue
-      win.webContents.send('traffic:enabled', sharedTrafficEnabled)
-    }
-    return sharedTrafficEnabled
+    const group = groupOfSender(event.sender)
+    if (!group) return false
+    group.trafficEnabled = Boolean(enabled)
+    sendToLabWindows(group, 'traffic:enabled', group.trafficEnabled)
+    return group.trafficEnabled
   })
 
   ipcMain.handle('capture:agent-health', () => eve.captureAgentHealth())
@@ -831,7 +1016,7 @@ function registerIpc(): void {
       return consoles.open(target.url, event.sender)
     }
   )
-  ipcMain.handle('console:open-window', (_event, target: ConsoleTarget): ApiResult<boolean> => {
+  ipcMain.handle('console:open-window', (event, target: ConsoleTarget): ApiResult<boolean> => {
     if (
       !target ||
       typeof target.nodeId !== 'number' ||
@@ -840,8 +1025,10 @@ function registerIpc(): void {
     ) {
       return { ok: false, error: { kind: 'fail', message: '控制台窗口参数无效' } }
     }
+    const group = groupOfSender(event.sender)
+    if (!group) return { ok: false, error: { kind: 'fail', message: '未找到所属实验窗口' } }
     try {
-      return openDetachedConsole(target)
+      return openDetachedConsole(target, group)
     } catch (err) {
       return {
         ok: false,
@@ -849,24 +1036,29 @@ function registerIpc(): void {
       }
     }
   })
-  ipcMain.handle('window-console:list', (): DetachedConsoleTab[] =>
-    detachedTabs.map((tab) => ({ ...tab }))
+  ipcMain.handle('window-console:list', (event): DetachedConsoleTab[] =>
+    (groupOfSender(event.sender)?.console.tabs ?? []).map((tab) => ({ ...tab }))
   )
-  ipcMain.handle('window-console:minimize-capsule', () => {
-    if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.hide()
-    sendToMainWindow('capsule:upsert', {
+  ipcMain.handle('window-console:minimize-capsule', (event) => {
+    const group = groupOfSender(event.sender)
+    if (!group) return { ok: false, error: { kind: 'fail', message: '未找到所属实验窗口' } }
+    if (group.console.win && !group.console.win.isDestroyed()) group.console.win.hide()
+    sendToLab(group, 'capsule:upsert', {
       id: 'console',
       label: '控制台',
-      hint: `${detachedTabs.length} 标签`
+      hint: `${group.console.tabs.length} 标签`
     })
     return { ok: true, data: true }
   })
-  ipcMain.handle('window-console:restore', () => {
-    sendToMainWindow('capsule:remove', 'console')
-    if (detachedWindow && !detachedWindow.isDestroyed()) {
-      if (detachedWindow.isMinimized()) detachedWindow.restore()
-      detachedWindow.show()
-      detachedWindow.focus()
+  ipcMain.handle('window-console:restore', (event) => {
+    const group = groupOfSender(event.sender)
+    if (!group) return { ok: false, error: { kind: 'fail', message: '未找到所属实验窗口' } }
+    sendToLab(group, 'capsule:remove', 'console')
+    const win = group.console.win
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
     } else {
       return { ok: false, error: { kind: 'fail', message: '控制台窗口尚未打开' } }
     }
@@ -875,31 +1067,37 @@ function registerIpc(): void {
   ipcMain.handle(
     'window-console:move-tab',
     (event, tabId: string, toIndex: number): DetachedConsoleTab[] => {
-      if (detachedOwnerId !== 0 && event.sender.id === detachedOwnerId) {
-        const from = detachedTabs.findIndex((tab) => tab.tabId === tabId)
+      const group = groupOfSender(event.sender)
+      if (!group) return []
+      const tabs = group.console.tabs
+      if (group.console.ownerId !== 0 && event.sender.id === group.console.ownerId) {
+        const from = tabs.findIndex((tab) => tab.tabId === tabId)
         if (from >= 0) {
-          const [item] = detachedTabs.splice(from, 1)
-          const target = Math.max(0, Math.min(detachedTabs.length, Math.round(Number(toIndex) || 0)))
-          detachedTabs.splice(target, 0, item)
-          sendDetachedTabs()
+          const [item] = tabs.splice(from, 1)
+          const target = Math.max(0, Math.min(tabs.length, Math.round(Number(toIndex) || 0)))
+          tabs.splice(target, 0, item)
+          sendDetachedTabs(group)
         }
       }
-      return detachedTabs.map((tab) => ({ ...tab }))
+      return tabs.map((tab) => ({ ...tab }))
     }
   )
   ipcMain.handle(
     'window-console:remove-tab',
     (event, tabId: string): DetachedConsoleTab[] => {
-      if (detachedOwnerId !== 0 && event.sender.id === detachedOwnerId) {
-        const index = detachedTabs.findIndex((tab) => tab.tabId === tabId)
-        if (index >= 0) detachedTabs.splice(index, 1)
-        if (!detachedTabs.length) {
-          if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
+      const group = groupOfSender(event.sender)
+      if (!group) return []
+      const tabs = group.console.tabs
+      if (group.console.ownerId !== 0 && event.sender.id === group.console.ownerId) {
+        const index = tabs.findIndex((tab) => tab.tabId === tabId)
+        if (index >= 0) tabs.splice(index, 1)
+        if (!tabs.length) {
+          if (group.console.win && !group.console.win.isDestroyed()) group.console.win.close()
         } else {
-          sendDetachedTabs()
+          sendDetachedTabs(group)
         }
       }
-      return detachedTabs.map((tab) => ({ ...tab }))
+      return tabs.map((tab) => ({ ...tab }))
     }
   )
   ipcMain.on('console:write', (event, sessionId: string, data: string) => {
@@ -921,52 +1119,67 @@ function registerIpc(): void {
   })
 
   ipcMain.on('workspace:share', (event, state: { labPath: string; snapshot: unknown }) => {
-    if (mainWindow && event.sender.id !== mainWindow.webContents.id) return
-    sharedWorkspace = { labPath: String(state?.labPath ?? ''), snapshot: state?.snapshot ?? null }
-    for (const entry of captureWindows.values()) {
-      if (!entry.win.isDestroyed()) entry.win.webContents.send('workspace:sync', sharedWorkspace)
+    const group =
+      groupOfSender(event.sender) || (state?.labPath ? ensureGroup(String(state.labPath)) : undefined)
+    if (!group) return
+    group.workspace = {
+      labPath: String(state?.labPath ?? group.labPath),
+      snapshot: state?.snapshot ?? null
+    }
+    for (const entry of group.captures.values()) {
+      if (!entry.win.isDestroyed() && !entry.win.webContents.isDestroyed()) {
+        entry.win.webContents.send('workspace:sync', group.workspace)
+      }
     }
   })
-  ipcMain.handle('workspace:shared', () => sharedWorkspace)
+  ipcMain.handle('workspace:shared', (event) => groupOfSender(event.sender)?.workspace ?? { labPath: '', snapshot: null })
   ipcMain.handle('capture-window:open', (event, opts?: CaptureWindowOpenOpts) => {
+    const group = groupOfSender(event.sender)
+    if (!group) return { ok: false, error: { kind: 'fail', message: '未找到所属实验窗口' } }
     const req = opts && typeof opts === 'object' ? opts : {}
     // 从抓包窗口内部再点「新建抓包」时按新 key 打开独立窗口
     if (captureEntryOf(event.sender) && !req.key && req.nodeId) {
-      ensureCaptureWindow({ ...req, key: `node:${req.nodeId}:${Date.now()}` })
+      ensureCaptureWindow({ ...req, key: `node:${req.nodeId}:${Date.now()}` }, group)
       return { ok: true, data: true }
     }
-    ensureCaptureWindow(req)
+    ensureCaptureWindow(req, group)
     return { ok: true, data: true }
   })
   ipcMain.handle('capture-window:init-state', (event) => captureEntryOf(event.sender)?.init ?? null)
   ipcMain.handle('capture-window:minimize-capsule', (event) => {
+    const group = groupOfSender(event.sender)
     const entry = captureEntryOf(event.sender)
     if (entry) entry.win.hide()
-    sendToMainWindow('capsule:upsert', {
-      id: captureCapsuleId(entry?.key || 'general'),
-      label: entry?.label ? `报文捕获 · ${entry.label}` : '报文捕获',
-      hint: '报文捕获已缩小'
-    })
+    if (group) {
+      sendToLab(group, 'capsule:upsert', {
+        id: captureCapsuleId(entry?.key || 'general'),
+        label: entry?.label ? `报文捕获 · ${entry.label}` : '报文捕获',
+        hint: '报文捕获已缩小'
+      })
+    }
     return { ok: true, data: true }
   })
   ipcMain.on('capture-window:update-capsule', (event, hint: string) => {
+    const group = groupOfSender(event.sender)
     const entry = captureEntryOf(event.sender)
-    if (!entry) return
-    sendToMainWindow('capsule:upsert', {
+    if (!group || !entry) return
+    sendToLab(group, 'capsule:upsert', {
       id: captureCapsuleId(entry.key),
       label: `报文捕获 · ${entry.label}`,
       hint: String(hint || '已打开')
     })
   })
-  ipcMain.handle('capture-window:restore', (_event, capsuleId?: string) => {
+  ipcMain.handle('capture-window:restore', (event, capsuleId?: string) => {
+    const group = groupOfSender(event.sender)
+    if (!group) return { ok: false, error: { kind: 'fail', message: '未找到所属实验窗口' } }
     const key = String(capsuleId || 'capture:general').replace(/^capture:/, '')
-    const entry = captureWindows.get(key)
+    const entry = group.captures.get(key)
     if (!entry || entry.win.isDestroyed()) {
       return { ok: false, error: { kind: 'fail', message: '报文捕获窗口已关闭' } }
     }
-    sendToMainWindow('capsule:remove', captureCapsuleId(key))
+    sendToLab(group, 'capsule:remove', captureCapsuleId(key))
     if (entry.win.isMinimized()) entry.win.restore()
-    separateCaptureWindow(entry.win)
+    separateCaptureWindow(entry.win, group)
     entry.win.show()
     entry.win.focus()
     return { ok: true, data: true }
@@ -976,10 +1189,10 @@ function registerIpc(): void {
     if (entry) entry.win.close()
   })
   ipcMain.on('capture:flow', (event, payload: unknown) => {
-    if (!captureEntryOf(event.sender)) return
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('capture:flow', payload)
-    }
+    const entry = captureEntryOf(event.sender)
+    if (!entry) return
+    const group = groupOfSender(event.sender)
+    if (group) sendToLab(group, 'capture:flow', payload)
   })
 
   ipcMain.on('window:minimize', (event) => {
@@ -1043,10 +1256,13 @@ function createWindow(): void {
 
   mainWindow.on('closed', () => {
     captureStreams.closeAll('窗口已关闭')
-    // 先置空再关闭子窗口，避免子窗口 closed 回调向已销毁的主窗口发消息
+    // 先置空再关闭所有实验窗口组，避免子窗口 closed 回调向已销毁的主窗口发消息
     mainWindow = null
-    if (detachedWindow && !detachedWindow.isDestroyed()) detachedWindow.close()
-    for (const entry of captureWindows.values()) if (!entry.win.isDestroyed()) entry.win.close()
+    for (const group of [...labGroups.values()]) {
+      if (group.win && !group.win.isDestroyed()) group.win.close()
+      closeLabDependents(group)
+    }
+    labGroups.clear()
     consoles.disposeAll()
   })
 }

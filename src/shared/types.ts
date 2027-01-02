@@ -602,6 +602,14 @@ export interface EveBridge {
     data: (labPath: string, id: string) => Promise<ApiResult<string>>
     remove: (labPath: string, id: string) => Promise<ApiResult<LocalTopologyPicture[]>>
   }
+  sessionState: () => Promise<{ loggedIn: boolean; user: EveUser; status: EveStatusData }>
+  labWindow: {
+    open: (labPath: string) => Promise<ApiResult<boolean>>
+    list: () => Promise<string[]>
+    activate: (labPath: string) => Promise<ApiResult<boolean>>
+    close: (labPath: string) => Promise<ApiResult<boolean>>
+    onChanged: (cb: (opened: string[]) => void) => () => void
+  }
   capture: {
     agentHealth: () => Promise<ApiResult<CaptureAgentHealth>>
     startAgent: (payload: CaptureAgentStartPayload) => Promise<ApiResult<CaptureAgentSession>>

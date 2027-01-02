@@ -14,7 +14,7 @@ const visible = computed({
   }
 })
 
-const fallbackBuild: BuildMeta = { version: '1.5.1', buildId: 'dev', builtAt: '' }
+const fallbackBuild: BuildMeta = { version: '1.6.0', buildId: 'dev', builtAt: '' }
 const fallbackAuthor: AuthorInfo = {
   name: 'NarakuEric',
   github: 'NarakuEric',

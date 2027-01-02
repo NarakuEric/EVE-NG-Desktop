@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowLeft, Fold, Folder, Monitor, Refresh, Search } from '@element-plus/icons-vue'
 import BrandMark from './BrandMark.vue'
 import { parentPath, useWorkspaceStore } from '@/stores/workspace'
@@ -11,6 +11,8 @@ const session = useSessionStore()
 const ui = useUiStore()
 const search = ref('')
 const version = ref(__BUILD_META__.version)
+const openedLabs = ref<string[]>([])
+let offLabListChanged: (() => void) | null = null
 
 onMounted(async () => {
   try {
@@ -18,6 +20,18 @@ onMounted(async () => {
   } catch {
     /* 保留默认 */
   }
+  try {
+    openedLabs.value = await window.eve.labWindow.list()
+  } catch {
+    openedLabs.value = []
+  }
+  offLabListChanged = window.eve.labWindow.onChanged((paths) => {
+    openedLabs.value = paths
+  })
+})
+
+onBeforeUnmount(() => {
+  offLabListChanged?.()
 })
 
 const keyword = computed(() => search.value.trim().toLowerCase())
@@ -54,7 +68,11 @@ function openFolder(path: string): void {
 }
 
 function openLab(path: string): void {
-  void workspace.openLab(path)
+  void window.eve.labWindow.open(path)
+}
+
+function isLabOpened(path: string): boolean {
+  return openedLabs.value.some((p) => p.replace(/\/+$/, '').toLowerCase() === path.replace(/\/+$/, '').toLowerCase())
 }
 
 function refresh(): void {
@@ -161,13 +179,14 @@ function refresh(): void {
               v-for="lab in filteredLabs"
               :key="lab.path"
               class="sb-item lab"
-              :class="{ active: workspace.labPath === lab.path }"
-              :title="lab.path"
+              :class="{ active: isLabOpened(lab.path), opened: isLabOpened(lab.path) }"
+              :title="isLabOpened(lab.path) ? `${lab.path}（已打开，点击切换到其窗口）` : `${lab.path}（在新窗口打开）`"
               @click="openLab(lab.path)"
             >
               <el-icon><Monitor /></el-icon>
               <span class="name ellipsis">{{ labTitle(lab.file) }}</span>
-              <span class="lab-ext">.unl</span>
+              <span v-if="isLabOpened(lab.path)" class="lab-opened">已打开</span>
+              <span v-else class="lab-ext">.unl</span>
             </el-button>
           </template>
         </template>
@@ -523,6 +542,17 @@ function refresh(): void {
     font-size: 10.5px;
     color: var(--side-text-3);
     font-family: var(--font-mono);
+  }
+
+  .lab-opened {
+    flex: none;
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 5px;
+    border-radius: 5px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid var(--primary-border);
   }
 
   &:hover {

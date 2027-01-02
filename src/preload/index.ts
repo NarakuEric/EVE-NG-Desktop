@@ -53,6 +53,18 @@ const api: EveBridge = {
     data: (labPath, id) => ipcRenderer.invoke('topology:data', labPath, id),
     remove: (labPath, id) => ipcRenderer.invoke('topology:remove', labPath, id)
   },
+  sessionState: () => ipcRenderer.invoke('session:state'),
+  labWindow: {
+    open: (labPath: string) => ipcRenderer.invoke('lab-window:open', labPath),
+    list: () => ipcRenderer.invoke('lab-window:list') as Promise<string[]>,
+    activate: (labPath: string) => ipcRenderer.invoke('lab-window:activate', labPath),
+    close: (labPath: string) => ipcRenderer.invoke('lab-window:close', labPath),
+    onChanged: (cb: (opened: string[]) => void) => {
+      const listener = (_event: IpcRendererEvent, opened: string[]): void => cb(opened)
+      ipcRenderer.on('lab:list-changed', listener)
+      return () => ipcRenderer.removeListener('lab:list-changed', listener)
+    }
+  },
   capture: {
     agentHealth: () => ipcRenderer.invoke('capture:agent-health'),
     startAgent: (payload) => ipcRenderer.invoke('capture:agent-start', payload),

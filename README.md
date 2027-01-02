@@ -2,7 +2,7 @@
 
 非官方的 EVE-NG 实验桌面工作台：基于 EVE-NG HTTP API，在桌面窗口里浏览实验库、查看拓扑并**把拖动后的节点/网络位置写回 EVE**、启停 / 擦除 / 导出节点，内嵌多标签控制台与厂商语法高亮，并支持**应用内抓包**（capture-agent）。
 
-> 当前正式版本：**v1.5.1** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
+> 当前正式版本：**v1.6.0** · [下载最新版](https://github.com/NarakuEric/EVE-NG-Desktop/releases/latest) · [更新日志](CHANGELOG.md) · [审核报告](docs/AUDIT-REPORT-v1.0.0.md) · [安全策略](SECURITY.md)
 
 > 定位是「看 + 管 + 布局」：**新建实验、放置节点、连线与修改结构请继续在 EVE-NG 网页端完成**；拓扑视图里拖动节点或可见网络会直接写回 EVE 实验（EVE 网页端刷新后可见）。
 
@@ -16,8 +16,9 @@
 | --- | --- |
 | ![更新中心](docs/images/update-center.png) | ![关于](docs/images/about.png) |
 
-## 功能（v1.5.1）
+## 功能（v1.6.0）
 
+- **实验级隔离（多实验独立窗口组）**：侧边栏实验库只负责打开 / 激活实验，不再替换当前工作区。每个实验拥有独立的拓扑窗口、多标签控制台窗口、报文捕获窗口集合、胶囊、流量开关与 /traffic-ws 订阅，多个实验可同时打开且互不干扰；侧边栏对已打开实验显示「已打开」徽标，再次点击只激活已有窗口不重复创建；关闭某个实验窗口会级联关闭它自己的控制台与捕获窗口，不影响其它实验。
 - **关于与更新中心**：顶栏提供「更新中心」与「关于」按钮；启动后静默检查官方 GitHub Releases 一次，有更高版本时顶栏出现更新红点。
   - 关于面板：应用版本 / 构建号 / 构建时间 / 维护者 / CC BY-NC-SA 4.0 许可 / 官方仓库与 Release 链接、原创与借鉴声明、致谢（EVE-NG Lab Exam 本人 Caigou、EVE-NG Pro助手 wamoyu、Emulatedlab 论坛 / EVE-NG Pro 中国区代理 / UNL-topology 作者 hbugs001）。
   - 更新中心：同时读取 GitHub Releases 的 `latest.json` 资产与官方仓库 `main` 分支的 `updates/latest.json`，取更高版本；校验 Ed25519 清单签名并展示签名状态、更新说明与构建号；发现更高版本时显示「下载并安装更新」。

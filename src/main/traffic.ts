@@ -16,29 +16,68 @@ export interface TrafficMatch {
   filters: TrafficFilterHit[]
 }
 
+interface TrafficSession {
+  key: string
+  ws: WebSocket | null
+  owner: WebContents
+  restartTimer: NodeJS.Timeout | null
+  stopped: boolean
+  labId: string
+  tenantId: string
+}
+
 /**
- * 旁听 EVE Pro 的 /traffic-ws，把接口入方向命中转发给渲染层，用于拓扑线缆流向动画。
+ * 旁听 EVE Pro 的 /traffic-ws，把接口入方向命中转发给对应实验的渲染层。
+ * 按实验隔离：每个打开的实验各自持有一条 WS 订阅，关闭某个实验只停掉它自己的订阅。
  * 与 EVE-NG Lab Exam 助手的 traffic-direction 方案一致：不改 EVE 消息、不改原生高亮。
  */
 export class TrafficManager {
-  private ws: WebSocket | null = null
-  private owner: WebContents | null = null
-  private restartTimer: NodeJS.Timeout | null = null
-  private stopped = true
-  private labId = ''
-  private tenantId = ''
+  private sessions = new Map<string, TrafficSession>()
 
-  start(eve: EveClient, owner: WebContents, labId = '', tenantId = ''): void {
-    this.stop()
-    this.stopped = false
-    this.owner = owner
-    this.labId = labId
-    this.tenantId = tenantId
-    this.connect(eve)
+  start(eve: EveClient, owner: WebContents, key: string, labId = '', tenantId = ''): void {
+    this.stop(key)
+    const session: TrafficSession = {
+      key,
+      ws: null,
+      owner,
+      restartTimer: null,
+      stopped: false,
+      labId,
+      tenantId
+    }
+    this.sessions.set(key, session)
+    this.connect(eve, session)
   }
 
-  private connect(eve: EveClient): void {
-    if (this.stopped) return
+  /** 不传 key 时停止全部订阅（退出登录 / 应用关闭） */
+  stop(key?: string): void {
+    if (key !== undefined) {
+      this.stopSession(this.sessions.get(key))
+      this.sessions.delete(key)
+      return
+    }
+    for (const session of this.sessions.values()) this.stopSession(session)
+    this.sessions.clear()
+  }
+
+  private stopSession(session: TrafficSession | undefined): void {
+    if (!session) return
+    session.stopped = true
+    if (session.restartTimer) {
+      clearTimeout(session.restartTimer)
+      session.restartTimer = null
+    }
+    const ws = session.ws
+    session.ws = null
+    try {
+      ws?.close()
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  private connect(eve: EveClient, session: TrafficSession): void {
+    if (session.stopped || this.sessions.get(session.key) !== session) return
     const base = eve.getServerBase()
     if (!base) return
     let wsUrl = ''
@@ -47,8 +86,8 @@ export class TrafficManager {
       u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'
       u.pathname = '/traffic-ws'
       const params = new URLSearchParams()
-      if (this.labId) params.set('lab_id', this.labId)
-      if (this.tenantId) params.set('tenant_id', this.tenantId)
+      if (session.labId) params.set('lab_id', session.labId)
+      if (session.tenantId) params.set('tenant_id', session.tenantId)
       u.search = params.toString()
       wsUrl = u.toString()
     } catch {
@@ -60,10 +99,10 @@ export class TrafficManager {
       rejectUnauthorized: false,
       handshakeTimeout: 10000
     })
-    this.ws = ws
+    session.ws = ws
 
     ws.on('message', (raw) => {
-      if (this.owner?.isDestroyed()) return
+      if (session.owner.isDestroyed() || this.sessions.get(session.key) !== session) return
       try {
         const msg = JSON.parse(String(raw)) as {
           traffic_matches?: Array<{
@@ -82,7 +121,7 @@ export class TrafficManager {
         if (!Array.isArray(rows)) return
         // EVE 推送空命中（规则删除或超时）时同步清空画布流光
         if (!rows.length) {
-          this.owner?.send('traffic:matches', [])
+          session.owner.send('traffic:matches', [])
           return
         }
         const matches: TrafficMatch[] = []
@@ -104,7 +143,7 @@ export class TrafficManager {
             .filter((f) => f.uuid)
           if (filters.length) matches.push({ nodeId, ifaceId, filters })
         }
-        if (matches.length) this.owner?.send('traffic:matches', matches)
+        if (matches.length) session.owner.send('traffic:matches', matches)
       } catch {
         /* 忽略无法解析的帧 */
       }
@@ -114,28 +153,12 @@ export class TrafficManager {
       /* 由 close 统一安排重连 */
     })
     ws.on('close', () => {
-      if (this.ws !== ws) return
-      this.ws = null
-      if (!this.stopped) {
-        this.restartTimer = setTimeout(() => this.connect(eve), 4000)
-        this.restartTimer.unref?.()
+      if (session.ws !== ws) return
+      session.ws = null
+      if (!session.stopped && this.sessions.get(session.key) === session) {
+        session.restartTimer = setTimeout(() => this.connect(eve, session), 4000)
+        session.restartTimer.unref?.()
       }
     })
-  }
-
-  stop(): void {
-    this.stopped = true
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer)
-      this.restartTimer = null
-    }
-    const ws = this.ws
-    this.ws = null
-    this.owner = null
-    try {
-      ws?.close()
-    } catch {
-      /* 忽略 */
-    }
   }
 }

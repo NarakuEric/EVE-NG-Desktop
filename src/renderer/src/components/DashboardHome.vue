@@ -75,7 +75,7 @@ const homeFolder = computed(() => workspace.homeFolder || '/')
       <div>
         <p class="eyebrow">工作台概览</p>
         <h1>欢迎回来{{ session.displayName ? '，' + session.displayName : '' }}</h1>
-        <p class="sub">当前已连接 <b class="mono">{{ session.serverHost }}</b>。从左侧选择实验，即可查看拓扑并管理节点。</p>
+        <p class="sub">当前已连接 <b class="mono">{{ session.serverHost }}</b>。从左侧选择实验，会在独立窗口中打开拓扑并管理节点，各实验互不干扰。</p>
       </div>
       <div class="home-folder">
         <span class="pulse" aria-hidden="true"></span>

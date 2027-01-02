@@ -19,9 +19,12 @@ import DockCapsule from '@/components/DockCapsule.vue'
 import { useCapsuleStore, type CapsuleItem } from '@/stores/capsule'
 import type { SharedWorkspaceState } from '@shared/types'
 
-const mode = new URLSearchParams(window.location.search).get('mode')
+const query = new URLSearchParams(window.location.search)
+const mode = query.get('mode')
 const isConsoleWindow = mode === 'console'
 const isCaptureWindow = mode === 'capture'
+const isLabWindow = mode === 'lab'
+const labWindowPath = query.get('lab') || ''
 
 const session = useSessionStore()
 const workspace = useWorkspaceStore()
@@ -51,24 +54,7 @@ function onFloatingWindowMouseDown(): void {
   window.eve.window.bringToFront()
 }
 
-onMounted(() => {
-  offTrafficEnabled = window.eve.traffic.onEnabled((enabled) => {
-    const traffic = useTrafficStore()
-    if (traffic.enabled !== enabled) {
-      traffic.enabled = enabled
-      void traffic.sync()
-    }
-  })
-  if (isConsoleWindow || isCaptureWindow) {
-    window.addEventListener('mousedown', onFloatingWindowMouseDown, true)
-    if (isCaptureWindow) {
-      offWorkspaceSync = window.eve.onWorkspaceSync(applySharedWorkspace)
-      void window.eve.workspaceShared().then(applySharedWorkspace)
-    }
-    return
-  }
-  void session.bootstrap()
-  update.init()
+function registerWorkspaceListeners(): void {
   offUpsert = window.eve.capsule.onUpsert((item) => capsule.upsert(item as CapsuleItem))
   offRemove = window.eve.capsule.onRemove((id) => capsule.remove(id as CapsuleItem['id']))
   offCaptureFlow = window.eve.captureWindow.onFlow((payload) => {
@@ -89,6 +75,39 @@ onMounted(() => {
       transport: payload.transport
     } as ParsedPacket)
   })
+}
+
+onMounted(() => {
+  offTrafficEnabled = window.eve.traffic.onEnabled((enabled) => {
+    const traffic = useTrafficStore()
+    if (traffic.enabled !== enabled) {
+      traffic.enabled = enabled
+      void traffic.sync()
+    }
+  })
+  if (isConsoleWindow || isCaptureWindow) {
+    window.addEventListener('mousedown', onFloatingWindowMouseDown, true)
+    if (isCaptureWindow) {
+      offWorkspaceSync = window.eve.onWorkspaceSync(applySharedWorkspace)
+      void window.eve.workspaceShared().then(applySharedWorkspace)
+    }
+    return
+  }
+  registerWorkspaceListeners()
+  if (isLabWindow) {
+    document.title = `${labWindowPath.split('/').filter(Boolean).pop()?.replace(/\.unl$/i, '') || '实验'} · EVE-NG Desktop`
+    void session.bootstrap()
+    void window.eve.sessionState().then((state) => {
+      if (state.loggedIn) {
+        session.user = state.user
+        session.status = state.status
+        session.loggedIn = true
+      }
+    })
+    return
+  }
+  void session.bootstrap()
+  update.init()
   document.addEventListener('mousedown', onMainDocPointerDown)
 })
 
@@ -127,6 +146,14 @@ watch(
   () => session.loggedIn,
   (loggedIn) => {
     if (isConsoleWindow || isCaptureWindow) return
+    if (isLabWindow) {
+      if (loggedIn && labWindowPath) void workspace.openLab(labWindowPath)
+      else {
+        workspace.reset()
+        capsule.clear()
+      }
+      return
+    }
     if (loggedIn) {
       void workspace.initWorkspace()
     } else {
@@ -142,7 +169,11 @@ watch(
 <template>
   <ConsoleWindow v-if="isConsoleWindow" />
   <CaptureDialog v-else-if="isCaptureWindow" standalone />
-  <div v-else-if="session.ready" class="app-root">
+  <div v-else-if="isLabWindow && session.ready" class="lab-window-root">
+    <LabWorkspace v-if="workspace.labPath" />
+    <DockCapsule />
+  </div>
+  <div v-else-if="!isLabWindow && session.ready" class="app-root">
     <Transition name="fade" mode="out-in">
       <LoginView v-if="!session.loggedIn" key="login" />
       <div v-else key="shell" class="shell">
@@ -168,5 +199,12 @@ watch(
 <style scoped lang="scss">
 .shell-main {
   position: relative;
+}
+
+.lab-window-root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 </style>
